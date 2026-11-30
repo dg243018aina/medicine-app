@@ -34,7 +34,7 @@
             <button type="button" id="login-qr-stop-btn" class="qr-cancel-btn">カメラを閉じる</button>
           </div>
 
-          <div class="login-divider">またはIDを手入力</div>
+          <div class="login-divider">またはID・連携コードを手入力</div>
 
           <form id="patient-id-login-form" class="id-login-form">
             <input
@@ -71,7 +71,6 @@
       <section id="screen-home" class="screen">
         <div class="home-container">
           
-          <!-- 上部：大きく表示されるGoogleカレンダー風ウィジェット -->
           <div class="gcal-home-card">
             <div class="gcal-header">
               <div class="gcal-nav-group">
@@ -89,7 +88,6 @@
             <div class="gcal-grid" id="home-gcal-grid"></div>
           </div>
 
-          <!-- 中央：ハムスターの吹き出し＆アバター -->
           <div class="home-pet-corner">
             <div class="home-speech-bubble" id="home-pet-speech">
               今日もお薬と脳トレがんばろうチュ！
@@ -97,7 +95,6 @@
             <div class="home-pet-avatar" id="home-pet-body"></div>
           </div>
 
-          <!-- 下部：3つのメインボタン -->
           <nav class="home-nav">
             <button class="nav-btn btn-pet" data-target="screen-pet">
               <span class="nav-icon">🐹</span>
@@ -288,7 +285,6 @@
         </div>
 
         <div class="med-action-buttons">
-          <button class="alarm-test-btn" id="trigger-alarm-test-btn">🔔 お薬アラームのテスト（音＆表示）</button>
           <button class="share-log-btn" id="open-share-log-btn">📤 飲んだ記録を薬剤師へ見せる（QR）</button>
         </div>
       </section>
@@ -425,10 +421,10 @@
     <div class="modal-content">
       <h3>飲んだ記録の共有QR</h3>
       <p style="font-size:0.86rem; color:#495057; margin-top:4px; line-height:1.4;">
-        薬剤師さんの画面で「患者の飲んだ記録を読み取る」を押して、下のQRコードを映してください。
+        薬剤師さんの画面で「記録QR読取」を押して、下のQRコードを映してください（別スマホでも全履歴が反映されます）。
       </p>
       <div style="margin:12px auto; text-align:center;">
-        <img id="share-log-qr-img" alt="服薬記録QR" style="width:180px; height:180px; border:3px solid #2b8a3e; border-radius:12px; background:#fff;">
+        <img id="share-log-qr-img" alt="服薬記録QR" style="width:190px; height:190px; border:3px solid #2b8a3e; border-radius:12px; background:#fff;">
       </div>
       <div style="display:flex; gap:6px; margin-top:8px;">
         <input type="text" id="share-log-code-input" readonly style="font-size:0.78rem; padding:7px;">
