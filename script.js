@@ -19,7 +19,12 @@ const fallbackSharedData = {
         { label: 'お風呂', time: '17:00' }
       ],
       meds: [
-        { name: 'ロキソニン', dosage: '1錠', timing: ['朝（食後）', '昼（食後）', '夕（食後）'] }
+        {
+          name: 'ロキソニン',
+          dosage: '1錠',
+          timing: ['朝（食後）', '昼（食後）', '夕（食後）'],
+          prescribedDate: '2026/11/27'
+        }
       ],
       intakeLogs: {}
     }
@@ -169,8 +174,8 @@ function decodePatientSyncCode(rawText) {
 
 function encodePatientLogCode(patient, petLogs) {
   const mergedLogs = { ...(patient.intakeLogs || {}), ...(petLogs || {}) };
-  // 直近14日分に絞ってQRコードをコンパクトに保つ
-  const recentKeys = Object.keys(mergedLogs).sort().slice(-14);
+  // 過去30日分の全履歴をQRに含めて送信
+  const recentKeys = Object.keys(mergedLogs).sort().slice(-30);
   const compactLogs = {};
   recentKeys.forEach(k => { compactLogs[k] = mergedLogs[k]; });
 
@@ -338,7 +343,6 @@ function recordSlotIntakeStatus(slot, status, dateStr = getTodayStr()) {
   const bundle = getMyPatientBundle();
   if (!bundle) return;
 
-  // 1. 患者プロファイルに保存
   updateMyPetData(p => {
     if (!p.intakeLogs) p.intakeLogs = {};
     if (!p.intakeLogs[dateStr]) p.intakeLogs[dateStr] = {};
@@ -349,7 +353,6 @@ function recordSlotIntakeStatus(slot, status, dateStr = getTodayStr()) {
     }
   });
 
-  // 2. 共有ストレージ（薬剤師側画面でも即座に丸バツ確認できる）にも保存
   const shared = loadSharedMedData();
   const idx = shared.patients.findIndex(p => String(p.id) === String(bundle.patient.id));
   if (idx !== -1) {
@@ -359,7 +362,6 @@ function recordSlotIntakeStatus(slot, status, dateStr = getTodayStr()) {
     saveSharedMedData(shared);
   }
 
-  // 飲んだ場合はリマインドを解除
   if (status === 'taken') {
     delete snoozeReminders[`${dateStr}_${slot}`];
   }
@@ -372,8 +374,8 @@ function recordSlotIntakeStatus(slot, status, dateStr = getTodayStr()) {
 /* ===================================================
    アラーム音（Web Audio API）＆ 自動チェック・10分おきリマインド
 =================================================== */
-let activeAlarmContext = null; // { dateStr, slot, isTest }
-let snoozeReminders = {}; // { "2026-11-27_朝": timestampMs }
+let activeAlarmContext = null;
+let snoozeReminders = {};
 let alarmIntervalId = null;
 let alarmSoundIntervalId = null;
 
@@ -382,7 +384,7 @@ function playGentleChimeOnce() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    const notes = [523.25, 659.25, 783.99, 1046.5]; // ド・ミ・ソ・高いド
+    const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -415,7 +417,7 @@ function stopAlarmSoundLoop() {
   }
 }
 
-function openMedicationAlarmModal(slotInfo, isTest = false) {
+function openMedicationAlarmModal(slotInfo) {
   const modal = document.getElementById('alarm-modal');
   const badgeEl = document.getElementById('alarm-slot-badge');
   const titleEl = document.getElementById('alarm-title');
@@ -425,17 +427,14 @@ function openMedicationAlarmModal(slotInfo, isTest = false) {
   const todayStr = getTodayStr();
   activeAlarmContext = {
     dateStr: todayStr,
-    slot: slotInfo.slot,
-    isTest
+    slot: slotInfo.slot
   };
 
   if (badgeEl) {
     badgeEl.textContent = `${slotInfo.slot}のお薬（${slotInfo.alarmTime}）`;
   }
   if (titleEl) {
-    titleEl.textContent = isTest
-      ? `【テスト】${slotInfo.slot}のお薬の時間です！`
-      : `${slotInfo.slot}のお薬の時間です！`;
+    titleEl.textContent = `${slotInfo.slot}のお薬の時間です！`;
   }
   if (infoEl) {
     if (slotInfo.meds && slotInfo.meds.length > 0) {
@@ -468,26 +467,24 @@ function checkScheduledAlarms() {
     const slotInfo = getSlotAlarmInfo(bundle.patient, slot);
     if (!slotInfo.hasMeds) continue;
 
-    // すでにスタンプカードやアラームで「飲んだ」と記録済みなら絶対に鳴らさない
+    // スタンプカードで事前に「のんだ」が押されていれば鳴らさない
     const status = getSlotStatusForDate(bundle, todayStr, slot);
     if (status === 'taken') continue;
 
     const key = `${todayStr}_${slot}`;
     const snoozeTargetMs = snoozeReminders[key];
 
-    // 1. 「まだ」を押した後の10分おきリマインド判定
     if (snoozeTargetMs) {
       if (nowMs >= snoozeTargetMs) {
         delete snoozeReminders[key];
-        openMedicationAlarmModal(slotInfo, false);
+        openMedicationAlarmModal(slotInfo);
         return;
       }
       continue;
     }
 
-    // 2. 初回アラーム判定（予定時刻を過ぎていて、まだ未回答の場合）
     if (status === 'none' && nowMins >= slotInfo.alarmMins && nowMins <= slotInfo.alarmMins + 180) {
-      openMedicationAlarmModal(slotInfo, false);
+      openMedicationAlarmModal(slotInfo);
       return;
     }
   }
@@ -575,7 +572,7 @@ window.addEventListener('focus', () => {
 });
 
 /* ===================================================
-   カメラQRコード読み取り共通制御
+   カメラQRコード読み取り共通制御（大きく鮮明に表示）
 =================================================== */
 function stopPatientQrScanner() {
   if (activeQrScanner) {
@@ -613,7 +610,7 @@ function startPatientQrScanner(readerElemId, wrapElemId, onDecodedSuccess) {
 
   scanner.start(
     { facingMode: 'environment' },
-    { fps: 10, qrbox: { width: 210, height: 210 } },
+    { fps: 10 },
     (decodedText) => {
       stopPatientQrScanner();
       onDecodedSuccess(decodedText);
@@ -689,7 +686,7 @@ function initIdLoginGate() {
     }
 
     if (!matchedPatient) {
-      errorEl.textContent = `ID「${entered}」が見つかりません。上の「カメラでQRコードを読み取る」で薬剤師画面のQRを映してください。`;
+      errorEl.textContent = `別のスマホで登録した患者さんは、上の「📷 カメラでQRコードを読み取る」で薬剤師画面のQRを映してください。`;
       errorEl.classList.remove('hidden');
       return;
     }
@@ -783,7 +780,7 @@ function initShareLogModal() {
     const logCode = encodePatientLogCode(bundle.patient, bundle.pet.intakeLogs);
     if (codeInput) codeInput.value = logCode;
     if (qrImg) {
-      qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(logCode)}`;
+      qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(logCode)}`;
     }
     modal.classList.remove('hidden');
   });
@@ -1650,9 +1647,10 @@ function renderPatientData() {
         const timingStr = Array.isArray(m.timing) && m.timing.length > 0 ? m.timing.join('・') : '指定なし';
         const detailText = m.dosage ? `${timingStr} ／ ${m.dosage}` : timingStr;
         const newTag = m.isNewlyAdded ? '<span class="new-med-tag">NEW</span>' : '';
+        const pDateTag = m.prescribedDate ? `<span class="prescribed-date-tag">処方日: ${m.prescribedDate}</span>` : '';
         return `
           <div class="med-item">
-            <div class="med-name">${m.name}${newTag}</div>
+            <div class="med-name">${m.name}${newTag}${pDateTag}</div>
             <div class="med-instruction">${detailText}</div>
           </div>
         `;
@@ -1663,19 +1661,8 @@ function renderPatientData() {
 
 function initAlarmSystem() {
   const modal = document.getElementById('alarm-modal');
-  const triggerBtn = document.getElementById('trigger-alarm-test-btn');
   const yesBtn = document.getElementById('alarm-btn-yes');
   const noBtn = document.getElementById('alarm-btn-no');
-
-  if (triggerBtn) {
-    triggerBtn.addEventListener('click', () => {
-      const bundle = getMyPatientBundle();
-      if (!bundle) return;
-      const targetSlot = TIME_SLOTS.find(s => getSlotAlarmInfo(bundle.patient, s).hasMeds) || '朝';
-      const slotInfo = getSlotAlarmInfo(bundle.patient, targetSlot);
-      openMedicationAlarmModal(slotInfo, true);
-    });
-  }
 
   if (yesBtn) {
     yesBtn.addEventListener('click', () => {
@@ -1696,7 +1683,6 @@ function initAlarmSystem() {
       if (activeAlarmContext) {
         const { dateStr, slot } = activeAlarmContext;
         recordSlotIntakeStatus(slot, 'missed', dateStr);
-        // 10分後に再通知セット
         snoozeReminders[`${dateStr}_${slot}`] = Date.now() + 10 * 60 * 1000;
         alert(`❌「まだ」で記録しました。\n10分後にまたアラームでお知らせします！`);
         activeAlarmContext = null;
