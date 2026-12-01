@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
 
@@ -113,15 +114,18 @@
         </div>
       </section>
 
-      <!-- 画面2: ペット -->
+      <!-- 画面2: ペット（3D木のお部屋＆ゴールデンハムスター箱庭） -->
       <section id="screen-pet" class="screen">
         <div class="screen-header">
           <button class="back-btn" data-target="screen-home">← 戻る</button>
-          <h2>ペット育成</h2>
+          <h2>わたしの小さなハムスター</h2>
         </div>
 
         <div class="pet-display">
-          <div class="pet-level-badge">Lv.<span id="pet-level">1</span> <span id="pet-stage-name">赤ちゃんハム</span></div>
+          <div class="pet-top-row">
+            <div class="pet-level-badge">Lv.<span id="pet-level">1</span> <span id="pet-stage-name">赤ちゃんハム</span></div>
+            <div class="pet-action-state-badge" id="pet-action-state">🐾 お部屋をお散歩中</div>
+          </div>
           
           <div class="exp-bar-area">
             <div class="exp-bar-container">
@@ -130,8 +134,9 @@
             <div class="exp-text" id="exp-status-text">あと <strong>30</strong> でレベルアップ！</div>
           </div>
 
-          <div class="pet-character-container">
+          <div class="pet-character-container" id="pet-3d-stage-wrap">
             <div class="pet-character-svg" id="pet-character-body"></div>
+            <div class="pet-3d-hint">👆 指でなでると喜ぶよ</div>
           </div>
 
           <div class="pet-status">
@@ -259,7 +264,6 @@
           <span class="patient-id-sub" id="patient-display-id">患者ID: ----</span>
         </div>
 
-        <!-- 今日の服薬スタンプカード（事前入力＆アラーム停止対応） -->
         <div class="card stamp-card">
           <div class="stamp-card-header">
             <h4>💮 今日のお薬スタンプカード</h4>
@@ -327,7 +331,7 @@
     </main>
   </div>
 
-  <!-- 服薬アラーム モーダル（時間になったら自動表示・音付き） -->
+  <!-- 服薬アラーム モーダル -->
   <div class="modal-overlay hidden" id="alarm-modal">
     <div class="alarm-content">
       <div class="alarm-clock-icon" style="font-size:52px;">⏰</div>
@@ -385,7 +389,7 @@
     </div>
   </div>
 
-  <!-- 新しい薬データ更新（QRカメラ読み取り＆コード入力）モーダル -->
+  <!-- 新しい薬データ更新モーダル -->
   <div class="modal-overlay hidden" id="sync-update-modal">
     <div class="modal-content">
       <h3>お薬データの更新</h3>
@@ -416,7 +420,7 @@
     </div>
   </div>
 
-  <!-- 飲んだ記録を薬剤師へ送る（QR表示）モーダル -->
+  <!-- 飲んだ記録を薬剤師へ送るモーダル -->
   <div class="modal-overlay hidden" id="share-log-modal">
     <div class="modal-content">
       <h3>飲んだ記録の共有QR</h3>
