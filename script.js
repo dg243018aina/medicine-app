@@ -174,7 +174,6 @@ function decodePatientSyncCode(rawText) {
 
 function encodePatientLogCode(patient, petLogs) {
   const mergedLogs = { ...(patient.intakeLogs || {}), ...(petLogs || {}) };
-  // 過去30日分の全履歴をQRに含めて送信
   const recentKeys = Object.keys(mergedLogs).sort().slice(-30);
   const compactLogs = {};
   recentKeys.forEach(k => { compactLogs[k] = mergedLogs[k]; });
@@ -467,7 +466,6 @@ function checkScheduledAlarms() {
     const slotInfo = getSlotAlarmInfo(bundle.patient, slot);
     if (!slotInfo.hasMeds) continue;
 
-    // スタンプカードで事前に「のんだ」が押されていれば鳴らさない
     const status = getSlotStatusForDate(bundle, todayStr, slot);
     if (status === 'taken') continue;
 
@@ -494,6 +492,956 @@ function startAlarmWatcher() {
   if (alarmIntervalId) clearInterval(alarmIntervalId);
   checkScheduledAlarms();
   alarmIntervalId = setInterval(checkScheduledAlarms, 5000);
+}
+
+/* ===================================================
+   3Dリアルハムスター ＆ 木のお部屋エンジン（「わたしの小さなハムスター」）
+=================================================== */
+const hamster3DInstances = {};
+
+function getCurrentSeasonInfo() {
+  const month = new Date().getMonth() + 1;
+  if (month >= 3 && month <= 5) {
+    return { key: 'spring', name: '春', lightColor: 0xfff3f6, accentColor: 0xffb7c5 };
+  }
+  if (month >= 6 && month <= 8) {
+    return { key: 'summer', name: '夏', lightColor: 0xf1fff6, accentColor: 0x51cf66 };
+  }
+  if (month >= 9 && month <= 11) {
+    return { key: 'autumn', name: '秋', lightColor: 0xfff3e0, accentColor: 0xe8590c };
+  }
+  return { key: 'winter', name: '冬', lightColor: 0xedf6ff, accentColor: 0xa5d8ff };
+}
+
+function createFurMaps() {
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = 512;
+  colorCanvas.height = 512;
+  const ctx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = 512;
+  bumpCanvas.height = 512;
+  const bctx = bumpCanvas.getContext('2d');
+
+  // ゴールデン＆クリーム系の柔らかいベースグラデーション
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, '#dc8b3e');
+  grad.addColorStop(0.52, '#edae66');
+  grad.addColorStop(0.85, '#fbe5c8');
+  grad.addColorStop(1, '#fffaf0');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, 512, 512);
+
+  // ふわふわの繊細な毛並みストローク（カラー＋立体バンプマップ同時描画）
+  for (let i = 0; i < 11000; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const len = 5 + Math.random() * 9;
+    const sway = (Math.random() - 0.5) * 3;
+
+    ctx.strokeStyle = y < 270
+      ? (Math.random() > 0.48 ? 'rgba(195, 112, 36, 0.28)' : 'rgba(255, 224, 178, 0.32)')
+      : 'rgba(255, 252, 245, 0.36)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + sway, y + len);
+    ctx.stroke();
+
+    bctx.strokeStyle = Math.random() > 0.5 ? 'rgba(235, 235, 235, 0.32)' : 'rgba(40, 40, 40, 0.25)';
+    bctx.lineWidth = 1.0;
+    bctx.beginPath();
+    bctx.moveTo(x, y);
+    bctx.lineTo(x + sway, y + len);
+    bctx.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+
+  return { map, bumpMap };
+}
+
+function createWoodTexture(baseHex, grainHex) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = grainHex;
+  for (let i = 0; i < 65; i++) {
+    ctx.lineWidth = 1 + Math.random() * 2;
+    ctx.beginPath();
+    const y = (i / 65) * 256;
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(85, y + (Math.random() - 0.5) * 10, 170, y + (Math.random() - 0.5) * 10, 256, y);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(70, 40, 15, 0.22)';
+  ctx.lineWidth = 2;
+  for (let row = 0; row < 4; row++) {
+    const y = row * 64;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function buildRealistic3DHamster(furMaps) {
+  const root = new THREE.Group();
+
+  const furMat = new THREE.MeshStandardMaterial({
+    map: furMaps.map,
+    bumpMap: furMaps.bumpMap,
+    bumpScale: 0.022,
+    roughness: 0.86,
+    metalness: 0.01
+  });
+
+  const creamMat = new THREE.MeshStandardMaterial({
+    color: 0xfff9ee,
+    bumpMap: furMaps.bumpMap,
+    bumpScale: 0.014,
+    roughness: 0.88,
+    metalness: 0.0
+  });
+
+  const pinkMat = new THREE.MeshStandardMaterial({
+    color: 0xffa6b8,
+    roughness: 0.62
+  });
+
+  const eyeMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0e0e10,
+    roughness: 0.06,
+    metalness: 0.04,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04
+  });
+
+  const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  // 丸くてぽってりした胴体
+  const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.63, 32, 28), furMat);
+  bodyMesh.scale.set(1.02, 0.93, 1.24);
+  bodyMesh.position.set(0, 0.56, -0.08);
+  bodyMesh.castShadow = true;
+  bodyMesh.receiveShadow = true;
+  root.add(bodyMesh);
+
+  // 首まわりのふわふわ襟毛
+  const neckFluff = new THREE.Mesh(new THREE.SphereGeometry(0.49, 24, 20), creamMat);
+  neckFluff.scale.set(1.06, 0.86, 0.95);
+  neckFluff.position.set(0, 0.55, 0.34);
+  root.add(neckFluff);
+
+  // ふわふわの白いお腹
+  const bellyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.53, 24, 20), creamMat);
+  bellyMesh.scale.set(0.94, 0.82, 1.12);
+  bellyMesh.position.set(0, 0.43, 0.02);
+  root.add(bellyMesh);
+
+  // 頭グループ（首振り・見回し・なでられ反応用）
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.72, 0.56);
+  root.add(headGroup);
+
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.47, 30, 26), furMat);
+  headMesh.scale.set(1.09, 0.96, 1.02);
+  headMesh.castShadow = true;
+  headGroup.add(headMesh);
+
+  // 額の白い差し毛ライン
+  const blaze = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), creamMat);
+  blaze.scale.set(0.52, 0.95, 0.85);
+  blaze.position.set(0, 0.14, 0.34);
+  headGroup.add(blaze);
+
+  // ぷっくりほっぺ（左右）
+  const cheekGeo = new THREE.SphereGeometry(0.25, 20, 18);
+  const cheekL = new THREE.Mesh(cheekGeo, creamMat);
+  cheekL.scale.set(1.18, 0.94, 0.98);
+  cheekL.position.set(-0.31, -0.1, 0.22);
+  headGroup.add(cheekL);
+
+  const cheekR = new THREE.Mesh(cheekGeo, creamMat);
+  cheekR.scale.set(1.18, 0.94, 0.98);
+  cheekR.position.set(0.31, -0.1, 0.22);
+  headGroup.add(cheekR);
+
+  // 白い口元（マズル）
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 16), creamMat);
+  muzzle.scale.set(1.16, 0.86, 1.02);
+  muzzle.position.set(0, -0.12, 0.37);
+  headGroup.add(muzzle);
+
+  // ピンクの小さな鼻
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 14), pinkMat);
+  nose.scale.set(1.22, 0.85, 0.9);
+  nose.position.set(0, -0.05, 0.53);
+  headGroup.add(nose);
+
+  // 大きなうるうる黒い瞳＋大小2つの白いハイライト
+  const eyeGeo = new THREE.SphereGeometry(0.092, 18, 18);
+  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+  eyeL.position.set(-0.22, 0.08, 0.38);
+  headGroup.add(eyeL);
+
+  const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+  eyeR.position.set(0.22, 0.08, 0.38);
+  headGroup.add(eyeR);
+
+  const hlGeoBig = new THREE.SphereGeometry(0.028, 10, 10);
+  const hlGeoSmall = new THREE.SphereGeometry(0.015, 8, 8);
+
+  const hlL1 = new THREE.Mesh(hlGeoBig, eyeHighlightMat);
+  hlL1.position.set(-0.20, 0.11, 0.455);
+  const hlL2 = new THREE.Mesh(hlGeoSmall, eyeHighlightMat);
+  hlL2.position.set(-0.245, 0.06, 0.45);
+  headGroup.add(hlL1, hlL2);
+
+  const hlR1 = new THREE.Mesh(hlGeoBig, eyeHighlightMat);
+  hlR1.position.set(0.24, 0.11, 0.455);
+  const hlR2 = new THREE.Mesh(hlGeoSmall, eyeHighlightMat);
+  hlR2.position.set(0.195, 0.06, 0.45);
+  headGroup.add(hlR1, hlR2);
+
+  // 丸くて可愛い耳（外側＋内側ピンク）
+  const earOuterGeo = new THREE.CylinderGeometry(0.145, 0.145, 0.052, 20);
+  const earInnerGeo = new THREE.CylinderGeometry(0.098, 0.098, 0.058, 18);
+
+  const earL = new THREE.Group();
+  const earLOut = new THREE.Mesh(earOuterGeo, furMat);
+  earLOut.rotation.x = Math.PI / 2;
+  const earLIn = new THREE.Mesh(earInnerGeo, pinkMat);
+  earLIn.rotation.x = Math.PI / 2;
+  earLIn.position.z = 0.008;
+  earL.add(earLOut, earLIn);
+  earL.position.set(-0.31, 0.38, -0.02);
+  earL.rotation.set(-0.2, -0.25, 0.35);
+  headGroup.add(earL);
+
+  const earR = new THREE.Group();
+  const earROut = new THREE.Mesh(earOuterGeo, furMat);
+  earROut.rotation.x = Math.PI / 2;
+  const earRIn = new THREE.Mesh(earInnerGeo, pinkMat);
+  earRIn.rotation.x = Math.PI / 2;
+  earRIn.position.z = 0.008;
+  earR.add(earROut, earRIn);
+  earR.position.set(0.31, 0.38, -0.02);
+  earR.rotation.set(-0.2, 0.25, -0.35);
+  headGroup.add(earR);
+
+  // ヒゲ（左右3本ずつ）
+  const whiskerMat = new THREE.MeshBasicMaterial({ color: 0xfffdf8 });
+  const whiskerGeo = new THREE.CylinderGeometry(0.005, 0.003, 0.35, 6);
+  [-1, 1].forEach(side => {
+    [-0.04, 0.0, 0.04].forEach((yOff, idx) => {
+      const w = new THREE.Mesh(whiskerGeo, whiskerMat);
+      w.position.set(side * 0.34, -0.09 + yOff, 0.37);
+      w.rotation.z = side * (Math.PI / 2 - 0.15 + idx * 0.12);
+      w.rotation.y = side * -0.25;
+      headGroup.add(w);
+    });
+  });
+
+  // 進化アクセサリーグループ
+  const accessoryGroup = new THREE.Group();
+  accessoryGroup.position.set(0, 0.46, 0.05);
+  headGroup.add(accessoryGroup);
+
+  // ちょこんとした白い尻尾
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 14), creamMat);
+  tail.position.set(0, 0.42, -0.83);
+  root.add(tail);
+
+  // 4本の小さなピンクの手足
+  const pawGeo = new THREE.SphereGeometry(0.12, 16, 14);
+  pawGeo.scale(0.95, 0.65, 1.35);
+
+  const pawFL = new THREE.Mesh(pawGeo, pinkMat);
+  pawFL.position.set(-0.28, 0.12, 0.36);
+  root.add(pawFL);
+
+  const pawFR = new THREE.Mesh(pawGeo, pinkMat);
+  pawFR.position.set(0.28, 0.12, 0.36);
+  root.add(pawFR);
+
+  const pawBL = new THREE.Mesh(pawGeo, pinkMat);
+  pawBL.position.set(-0.32, 0.12, -0.42);
+  root.add(pawBL);
+
+  const pawBR = new THREE.Mesh(pawGeo, pinkMat);
+  pawBR.position.set(0.32, 0.12, -0.42);
+  root.add(pawBR);
+
+  // 食べ物メッシュ（ごはん時に手元に現れるひまわりの種）
+  const foodProp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 12, 12),
+    new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.45 })
+  );
+  foodProp.scale.set(0.7, 1.3, 0.6);
+  foodProp.position.set(0, 0.36, 0.66);
+  foodProp.visible = false;
+  root.add(foodProp);
+
+  // なでられハートの浮遊アイコン
+  const heartProp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0xff6b81 })
+  );
+  heartProp.scale.set(1.2, 1.0, 0.5);
+  heartProp.position.set(0, 1.48, 0.45);
+  heartProp.visible = false;
+  root.add(heartProp);
+
+  return {
+    root,
+    bodyMesh,
+    headGroup,
+    cheekL,
+    cheekR,
+    eyeL,
+    eyeR,
+    earL,
+    earR,
+    pawFL,
+    pawFR,
+    pawBL,
+    pawBR,
+    foodProp,
+    heartProp,
+    accessoryGroup
+  };
+}
+
+function updateHamster3DAccessories(hamsterObj, level) {
+  if (!hamsterObj || !hamsterObj.accessoryGroup) return;
+  const grp = hamsterObj.accessoryGroup;
+  while (grp.children.length > 0) grp.remove(grp.children[0]);
+
+  const capped = Math.min(level || 1, 100);
+  const tier = Math.floor(capped / 5);
+
+  if (tier >= 15) {
+    const crown = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.14, 0.16, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffd43b, metalness: 0.4, roughness: 0.3 })
+    );
+    crown.position.y = 0.06;
+    grp.add(crown);
+  } else if (tier >= 3) {
+    const ribMat = new THREE.MeshStandardMaterial({ color: 0xff6b81, roughness: 0.5 });
+    const leftWing = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.18, 10), ribMat);
+    leftWing.rotation.z = -Math.PI / 2;
+    leftWing.position.set(-0.1, 0.04, 0);
+    const rightWing = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.18, 10), ribMat);
+    rightWing.rotation.z = Math.PI / 2;
+    rightWing.position.set(0.1, 0.04, 0);
+    grp.add(leftWing, rightWing);
+  } else if (tier >= 1) {
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.015, 0.14, 6),
+      new THREE.MeshStandardMaterial({ color: 0x2b8a3e })
+    );
+    stem.position.y = 0.05;
+    const leaf = new THREE.Mesh(
+      new THREE.SphereGeometry(0.08, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0x51cf66 })
+    );
+    leaf.scale.set(1.5, 0.3, 0.8);
+    leaf.position.set(0.08, 0.12, 0);
+    grp.add(stem, leaf);
+  }
+}
+
+function buildWoodenRoomScene(scene, isFullRoom) {
+  const season = getCurrentSeasonInfo();
+  const floorTex = createWoodTexture('#deb887', 'rgba(139, 90, 43, 0.25)');
+  floorTex.repeat.set(3, 3);
+  const wallTex = createWoodTexture('#f5deb3', 'rgba(160, 110, 60, 0.16)');
+  wallTex.repeat.set(3, 2);
+
+  // 木の床
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(7.2, 0.2, 6.2),
+    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.8 })
+  );
+  floor.position.set(0, -0.1, 0);
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  if (!isFullRoom) {
+    const backWall = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 4.5, 0.2),
+      new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 })
+    );
+    backWall.position.set(0, 2.1, -2.2);
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+    return {
+      wheelGroup: null,
+      housePos: new THREE.Vector3(0, 0, 0),
+      wheelPos: new THREE.Vector3(0, 0, 0),
+      bowlPos: new THREE.Vector3(0, 0, 0),
+      waterPos: new THREE.Vector3(0, 0, 0)
+    };
+  }
+
+  // 奥の木壁と左の木壁
+  const backWall = new THREE.Mesh(
+    new THREE.BoxGeometry(7.2, 4.2, 0.2),
+    new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 })
+  );
+  backWall.position.set(0, 2.0, -2.6);
+  backWall.receiveShadow = true;
+  scene.add(backWall);
+
+  const leftWall = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 4.2, 6.2),
+    new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 })
+  );
+  leftWall.position.set(-3.5, 2.0, 0);
+  leftWall.receiveShadow = true;
+  scene.add(leftWall);
+
+  // 季節の窓（春夏秋冬の景色が連動）
+  const windowFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(1.75, 1.35, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.7 })
+  );
+  windowFrame.position.set(-0.4, 2.25, -2.48);
+  scene.add(windowFrame);
+
+  const windowGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.48, 1.08),
+    new THREE.MeshBasicMaterial({ color: season.lightColor })
+  );
+  windowGlass.position.set(-0.4, 2.25, -2.41);
+  scene.add(windowGlass);
+
+  // 季節の飾りオブジェクト（春：桜／夏：観葉植物／秋：紅葉・どんぐり／冬：雪だるま）
+  const seasonDecor = new THREE.Group();
+  seasonDecor.position.set(2.4, 0, -1.8);
+  if (season.key === 'spring') {
+    for (let i = 0; i < 7; i++) {
+      const petal = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffb7c5 })
+      );
+      petal.scale.set(1.2, 0.4, 1.0);
+      petal.position.set(Math.cos(i) * 0.28, 0.85 + Math.sin(i * 2) * 0.15, Math.sin(i) * 0.25);
+      seasonDecor.add(petal);
+    }
+  } else if (season.key === 'autumn') {
+    for (let i = 0; i < 5; i++) {
+      const leaf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12, 10, 8),
+        new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xe8590c : 0xf59f00 })
+      );
+      leaf.scale.set(1.3, 0.3, 1.0);
+      leaf.position.set((i - 2) * 0.18, 0.04, (i % 2) * 0.22);
+      seasonDecor.add(leaf);
+    }
+  } else if (season.key === 'winter') {
+    const snowBottom = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+    snowBottom.position.y = 0.22;
+    const snowTop = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+    snowTop.position.y = 0.52;
+    seasonDecor.add(snowBottom, snowTop);
+  }
+  scene.add(seasonDecor);
+
+  // 緑の観葉植物（鉢植え）
+  const pot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.24, 0.42, 16),
+    new THREE.MeshStandardMaterial({ color: 0xc96a3b, roughness: 0.75 })
+  );
+  pot.position.set(2.45, 0.21, -1.85);
+  pot.castShadow = true;
+  scene.add(pot);
+
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x37b24d, roughness: 0.65 });
+  for (let i = 0; i < 6; i++) {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), leafMat);
+    leaf.scale.set(0.7, 1.5, 0.35);
+    const angle = (i / 6) * Math.PI * 2;
+    leaf.position.set(2.45 + Math.cos(angle) * 0.16, 0.56, -1.85 + Math.sin(angle) * 0.16);
+    leaf.rotation.z = Math.cos(angle) * 0.45;
+    leaf.rotation.x = Math.sin(angle) * 0.45;
+    scene.add(leaf);
+  }
+
+  // 木製ハウス（巣箱）左奥に配置
+  const housePos = new THREE.Vector3(-2.1, 0, -1.35);
+  const houseGroup = new THREE.Group();
+  houseGroup.position.copy(housePos);
+  const woodHouseMat = new THREE.MeshStandardMaterial({ color: 0xc68b53, roughness: 0.78 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x9c6231, roughness: 0.75 });
+
+  const houseBox = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.05, 1.25), woodHouseMat);
+  houseBox.position.y = 0.525;
+  houseBox.castShadow = true;
+  houseBox.receiveShadow = true;
+  houseGroup.add(houseBox);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.08, 0.62, 4), roofMat);
+  roof.position.y = 1.35;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  houseGroup.add(roof);
+
+  const doorway = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.34, 0.34, 0.08, 18),
+    new THREE.MeshBasicMaterial({ color: 0x3b2313 })
+  );
+  doorway.rotation.x = Math.PI / 2;
+  doorway.position.set(0, 0.36, 0.62);
+  houseGroup.add(doorway);
+  scene.add(houseGroup);
+
+  // 大きな木製回し車（右奥に配置・ハムスターの走りと完全連動）
+  const wheelPos = new THREE.Vector3(1.55, 0, -0.55);
+  const wheelContainer = new THREE.Group();
+  wheelContainer.position.copy(wheelPos);
+
+  const standMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.75 });
+  const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 1.2), standMat);
+  standBase.position.set(0.35, 0.06, 0);
+  wheelContainer.add(standBase);
+
+  const standPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.45, 0.18), standMat);
+  standPost.position.set(0.55, 0.75, 0);
+  wheelContainer.add(standPost);
+
+  const wheelGroup = new THREE.Group();
+  wheelGroup.position.set(0, 1.28, 0);
+
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xe3a869, roughness: 0.65 });
+  const rim = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.16, 1.16, 0.76, 32, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.7, side: THREE.DoubleSide })
+  );
+  rim.rotation.z = Math.PI / 2;
+  wheelGroup.add(rim);
+
+  const backPlate = new THREE.Mesh(new THREE.CylinderGeometry(1.16, 1.16, 0.06, 32), rimMat);
+  backPlate.rotation.z = Math.PI / 2;
+  backPlate.position.x = 0.36;
+  wheelGroup.add(backPlate);
+
+  for (let i = 0; i < 12; i++) {
+    const ang = (i / 12) * Math.PI * 2;
+    const rung = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.04, 0.04), standMat);
+    rung.position.set(0, Math.cos(ang) * 1.12, Math.sin(ang) * 1.12);
+    wheelGroup.add(rung);
+  }
+
+  wheelContainer.add(wheelGroup);
+  scene.add(wheelContainer);
+
+  // エサ入れ（手前左）と水飲み器（左壁際）
+  const bowlPos = new THREE.Vector3(-1.35, 0, 1.15);
+  const bowl = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.34, 0.28, 0.16, 20),
+    new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.4 })
+  );
+  bowl.position.set(bowlPos.x, 0.08, bowlPos.z);
+  scene.add(bowl);
+
+  const seedsPile = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 14, 10),
+    new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.8 })
+  );
+  seedsPile.scale.set(1, 0.35, 1);
+  seedsPile.position.set(bowlPos.x, 0.14, bowlPos.z);
+  scene.add(seedsPile);
+
+  const waterPos = new THREE.Vector3(-3.0, 0, 0.4);
+  const bottle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.16, 0.65, 16),
+    new THREE.MeshPhysicalMaterial({ color: 0xd0ebff, transparent: true, opacity: 0.78, roughness: 0.1 })
+  );
+  bottle.position.set(-3.15, 0.95, 0.4);
+  scene.add(bottle);
+
+  const nozzle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.025, 0.025, 0.28, 8),
+    new THREE.MeshStandardMaterial({ color: 0xadb5bd, metalness: 0.6, roughness: 0.2 })
+  );
+  nozzle.position.set(-3.02, 0.56, 0.4);
+  nozzle.rotation.z = -0.45;
+  scene.add(nozzle);
+
+  return {
+    wheelGroup,
+    housePos,
+    wheelPos,
+    bowlPos,
+    waterPos
+  };
+}
+
+function initOrUpdate3DHamsterViewport(containerId, options = {}) {
+  const container = document.getElementById(containerId);
+  if (!container || typeof THREE === 'undefined') return;
+
+  const isFullRoom = Boolean(options.isFullRoom);
+  const level = options.level || 1;
+  const mood = options.mood || 'normal';
+
+  let inst = hamster3DInstances[containerId];
+
+  if (!inst) {
+    container.innerHTML = '';
+    const width = container.clientWidth || (isFullRoom ? 380 : 120);
+    const height = container.clientHeight || (isFullRoom ? 235 : 120);
+
+    const scene = new THREE.Scene();
+    const season = getCurrentSeasonInfo();
+    scene.background = new THREE.Color(season.lightColor);
+
+    const camera = new THREE.PerspectiveCamera(isFullRoom ? 40 : 33, width / height, 0.1, 50);
+    if (isFullRoom) {
+      camera.position.set(0.1, 2.75, 4.65);
+      camera.lookAt(0, 0.65, -0.35);
+    } else {
+      camera.position.set(0, 1.15, 2.52);
+      camera.lookAt(0, 0.62, 0.1);
+    }
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.domElement.className = 'hamster-3d-canvas';
+    container.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xfffaf0, 0xd4a373, 0.96);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff3d6, 0.88);
+    dirLight.position.set(3.5, 6.0, 4.5);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const roomData = buildWoodenRoomScene(scene, isFullRoom);
+    const furMaps = createFurMaps();
+    const hamster = buildRealistic3DHamster(furMaps);
+    scene.add(hamster.root);
+
+    if (!isFullRoom) {
+      hamster.root.position.set(0, 0, 0.15);
+      hamster.root.rotation.y = 0.22;
+    } else {
+      hamster.root.position.set(-0.2, 0, 0.4);
+    }
+
+    inst = {
+      container,
+      scene,
+      camera,
+      renderer,
+      hamster,
+      roomData,
+      isFullRoom,
+      mood,
+      level,
+      aiState: 'walk',
+      aiTimer: 4.5,
+      targetPos: new THREE.Vector3(0.3, 0, 0.6),
+      pettedTimer: 0,
+      eatTimer: 0,
+      lastTime: performance.now()
+    };
+
+    if (isFullRoom) {
+      const handlePetTouch = () => {
+        inst.aiState = 'petted';
+        inst.pettedTimer = 2.8;
+        const stateBadge = document.getElementById('pet-action-state');
+        if (stateBadge) stateBadge.textContent = '💕 なでられてウットリ中';
+
+        updateMyPetData(p => {
+          p.love = Math.min(100, (p.love || 0) + 1);
+        });
+        const loveEl = document.getElementById('pet-love');
+        const bundle = getMyPatientBundle();
+        if (loveEl && bundle) loveEl.textContent = bundle.pet.love || 0;
+      };
+
+      renderer.domElement.addEventListener('pointerdown', handlePetTouch);
+      renderer.domElement.addEventListener('pointermove', (e) => {
+        if (e.buttons > 0) handlePetTouch();
+      });
+    }
+
+    hamster3DInstances[containerId] = inst;
+
+    const animate = (now) => {
+      requestAnimationFrame(animate);
+
+      if (container.offsetParent === null) {
+        inst.lastTime = now;
+        return;
+      }
+
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w > 0 && h > 0 && (renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio()))) {
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+
+      const dt = Math.min((now - inst.lastTime) / 1000, 0.05);
+      inst.lastTime = now;
+      const t = now / 1000;
+
+      updateHamster3DAnimation(inst, t, dt);
+      renderer.render(scene, camera);
+    };
+
+    requestAnimationFrame(animate);
+  }
+
+  inst.mood = mood;
+  inst.level = level;
+  updateHamster3DAccessories(inst.hamster, level);
+
+  if (!isFullRoom) {
+    const sc = 0.92 + Math.min(level, 100) * 0.002;
+    inst.hamster.root.scale.set(sc, sc, sc);
+  } else {
+    const sc = 0.85 + Math.min(level, 100) * 0.0025;
+    inst.hamster.root.scale.set(sc, sc, sc);
+    if (mood === 'eating') {
+      inst.aiState = 'eat';
+      inst.eatTimer = 4.2;
+    }
+  }
+}
+
+function updateHamster3DAnimation(inst, t, dt) {
+  const h = inst.hamster;
+  const stateBadge = document.getElementById('pet-action-state');
+
+  const breathe = 1 + Math.sin(t * 3.5) * 0.025;
+  h.bodyMesh.scale.set(1.02 * breathe, 0.93 * breathe, 1.24);
+
+  if (!inst.isFullRoom) {
+    h.foodProp.visible = false;
+    h.heartProp.visible = false;
+    h.headGroup.rotation.y = Math.sin(t * 1.8) * 0.24;
+    h.headGroup.rotation.z = Math.sin(t * 2.2) * 0.08;
+    h.earL.rotation.z = 0.35 + Math.sin(t * 4) * 0.06;
+    h.earR.rotation.z = -0.35 - Math.sin(t * 4) * 0.06;
+    h.eyeL.scale.y = inst.mood === 'wink' ? 0.25 : 1.0;
+    h.eyeR.scale.y = 1.0;
+    h.root.position.y = Math.abs(Math.sin(t * 2.8)) * 0.04;
+    return;
+  }
+
+  // 1. なでられ中
+  if (inst.pettedTimer > 0) {
+    inst.pettedTimer -= dt;
+    h.foodProp.visible = false;
+    h.heartProp.visible = true;
+    h.heartProp.position.y = 1.48 + Math.sin(t * 6) * 0.08;
+    h.eyeL.scale.y = 0.22;
+    h.eyeR.scale.y = 0.22;
+    h.headGroup.rotation.z = Math.sin(t * 7) * 0.16;
+    h.headGroup.rotation.x = -0.18;
+    h.bodyMesh.scale.set(1.08, 0.84, 1.28);
+    if (inst.pettedTimer <= 0) {
+      h.heartProp.visible = false;
+      inst.aiState = 'walk';
+      inst.aiTimer = 3.5;
+    }
+    return;
+  }
+
+  h.heartProp.visible = false;
+
+  // 2. ごはんモグモグ中
+  if (inst.eatTimer > 0) {
+    inst.eatTimer -= dt;
+    if (stateBadge) stateBadge.textContent = '🌻 ほっぺを膨らませてモグモグ中';
+    const target = inst.roomData.bowlPos;
+    const dx = target.x - h.root.position.x;
+    const dz = target.z - h.root.position.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist > 0.45) {
+      h.root.position.x += (dx / dist) * dt * 1.4;
+      h.root.position.z += (dz / dist) * dt * 1.4;
+      h.root.rotation.y = Math.atan2(dx, dz);
+      animatePawsWalk(h, t * 14);
+    } else {
+      h.foodProp.visible = true;
+      h.eyeL.scale.y = 0.35;
+      h.eyeR.scale.y = 0.35;
+      const chew = 1.18 + Math.sin(t * 18) * 0.14;
+      h.cheekL.scale.set(chew, 1.02, 1.05);
+      h.cheekR.scale.set(chew, 1.02, 1.05);
+      h.headGroup.rotation.x = 0.22 + Math.sin(t * 16) * 0.08;
+      h.pawFL.position.y = 0.34 + Math.sin(t * 16) * 0.03;
+      h.pawFR.position.y = 0.34 - Math.sin(t * 16) * 0.03;
+    }
+
+    if (inst.eatTimer <= 0) {
+      h.foodProp.visible = false;
+      h.cheekL.scale.set(1.18, 0.94, 0.98);
+      h.cheekR.scale.set(1.18, 0.94, 0.98);
+      h.pawFL.position.y = 0.12;
+      h.pawFR.position.y = 0.12;
+      inst.aiState = 'walk';
+      inst.aiTimer = 4.0;
+    }
+    return;
+  }
+
+  h.foodProp.visible = false;
+  h.eyeL.scale.y = 1.0;
+  h.eyeR.scale.y = 1.0;
+
+  // 自律行動タイマーの切り替え（歩く → 回し車で走る → 水を飲む → 毛づくろい → 巣箱で眠る）
+  inst.aiTimer -= dt;
+  if (inst.aiTimer <= 0) {
+    const states = ['walk', 'wheel', 'drink', 'groom', 'sleep'];
+    const next = states[Math.floor(Math.random() * states.length)];
+    inst.aiState = next;
+    if (next === 'wheel') {
+      inst.aiTimer = 7.5;
+    } else if (next === 'sleep') {
+      inst.aiTimer = 6.0;
+    } else if (next === 'drink') {
+      inst.aiTimer = 4.8;
+    } else if (next === 'groom') {
+      inst.aiTimer = 4.0;
+    } else {
+      inst.aiTimer = 5.5;
+      inst.targetPos.set((Math.random() - 0.5) * 2.6, 0, 0.2 + Math.random() * 1.4);
+    }
+  }
+
+  if (inst.aiState === 'wheel' && inst.roomData.wheelGroup) {
+    const wp = inst.roomData.wheelPos;
+    const runSpot = new THREE.Vector3(wp.x - 0.05, 0.22, wp.z);
+    const dx = runSpot.x - h.root.position.x;
+    const dz = runSpot.z - h.root.position.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist > 0.25) {
+      if (stateBadge) stateBadge.textContent = '🏃 回し車へ向かっています';
+      h.root.position.x += (dx / dist) * dt * 1.35;
+      h.root.position.z += (dz / dist) * dt * 1.35;
+      h.root.rotation.y = Math.atan2(dx, dz);
+      animatePawsWalk(h, t * 14);
+    } else {
+      if (stateBadge) stateBadge.textContent = '🎡 回し車で元気にダッシュ中！';
+      h.root.position.lerp(runSpot, 0.15);
+      h.root.rotation.y = 0;
+      const runSpeed = 18;
+      inst.roomData.wheelGroup.rotation.x += dt * 4.2;
+      animatePawsWalk(h, t * runSpeed);
+      h.root.position.y = 0.22 + Math.abs(Math.sin(t * runSpeed)) * 0.05;
+      h.headGroup.rotation.x = -0.08;
+      h.headGroup.rotation.y = Math.sin(t * 3) * 0.06;
+    }
+  } else if (inst.aiState === 'drink') {
+    const wp = inst.roomData.waterPos;
+    const drinkSpot = new THREE.Vector3(wp.x + 0.45, 0, wp.z);
+    const dx = drinkSpot.x - h.root.position.x;
+    const dz = drinkSpot.z - h.root.position.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist > 0.25) {
+      if (stateBadge) stateBadge.textContent = '💧 水飲み器へ向かっています';
+      h.root.position.x += (dx / dist) * dt * 1.1;
+      h.root.position.z += (dz / dist) * dt * 1.1;
+      h.root.rotation.y = Math.atan2(dx, dz);
+      animatePawsWalk(h, t * 12);
+    } else {
+      if (stateBadge) stateBadge.textContent = '💧 お水をペロペロ飲んでいます';
+      h.root.rotation.y = -Math.PI / 2;
+      h.headGroup.rotation.x = -0.25 + Math.sin(t * 14) * 0.07;
+    }
+  } else if (inst.aiState === 'sleep') {
+    const hp = inst.roomData.housePos;
+    const sleepSpot = new THREE.Vector3(hp.x + 0.25, 0, hp.z + 1.05);
+    const dx = sleepSpot.x - h.root.position.x;
+    const dz = sleepSpot.z - h.root.position.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist > 0.25) {
+      if (stateBadge) stateBadge.textContent = '💤 巣箱の近くへ移動中…';
+      h.root.position.x += (dx / dist) * dt * 0.9;
+      h.root.position.z += (dz / dist) * dt * 0.9;
+      h.root.rotation.y = Math.atan2(dx, dz);
+      animatePawsWalk(h, t * 10);
+    } else {
+      if (stateBadge) stateBadge.textContent = '💤 スヤスヤお昼寝中…';
+      h.root.position.y = 0;
+      h.eyeL.scale.y = 0.14;
+      h.eyeR.scale.y = 0.14;
+      h.headGroup.rotation.x = 0.28 + Math.sin(t * 2) * 0.04;
+      h.headGroup.rotation.z = 0.14;
+    }
+  } else if (inst.aiState === 'groom') {
+    if (stateBadge) stateBadge.textContent = '✨ ふわふわ毛づくろい中';
+    h.root.position.y = 0;
+    h.headGroup.rotation.x = 0.18 + Math.sin(t * 14) * 0.12;
+    h.headGroup.rotation.y = Math.sin(t * 2.5) * 0.35;
+    h.pawFL.position.y = 0.38 + Math.sin(t * 16) * 0.06;
+    h.pawFR.position.y = 0.38 - Math.sin(t * 16) * 0.06;
+  } else {
+    if (stateBadge) stateBadge.textContent = '🐾 木のお部屋をお散歩中';
+    h.pawFL.position.y = 0.12;
+    h.pawFR.position.y = 0.12;
+    const dx = inst.targetPos.x - h.root.position.x;
+    const dz = inst.targetPos.z - h.root.position.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist > 0.15) {
+      h.root.position.x += (dx / dist) * dt * 0.95;
+      h.root.position.z += (dz / dist) * dt * 0.95;
+      h.root.rotation.y = Math.atan2(dx, dz);
+      animatePawsWalk(h, t * 12);
+      h.root.position.y = Math.abs(Math.sin(t * 12)) * 0.03;
+      h.headGroup.rotation.x = 0;
+      h.headGroup.rotation.y = Math.sin(t * 3) * 0.15;
+    } else {
+      h.root.position.y = 0;
+      h.headGroup.rotation.y = Math.sin(t * 2.2) * 0.42;
+    }
+  }
+}
+
+function animatePawsWalk(h, phase) {
+  h.pawFL.position.z = 0.36 + Math.sin(phase) * 0.12;
+  h.pawFR.position.z = 0.36 - Math.sin(phase) * 0.12;
+  h.pawBL.position.z = -0.42 - Math.sin(phase) * 0.12;
+  h.pawBR.position.z = -0.42 + Math.sin(phase) * 0.12;
 }
 
 let petTempMood = null;
@@ -572,7 +1520,7 @@ window.addEventListener('focus', () => {
 });
 
 /* ===================================================
-   カメラQRコード読み取り共通制御（大きく鮮明に表示）
+   カメラQRコード読み取り共通制御
 =================================================== */
 function stopPatientQrScanner() {
   if (activeQrScanner) {
@@ -718,1198 +1666,4 @@ function initSyncUpdateModal() {
     modal.classList.remove('hidden');
   });
 
-  const closeModalAndCamera = () => {
-    stopPatientQrScanner();
-    modal.classList.add('hidden');
-  };
-
-  if (closeBtn) closeBtn.addEventListener('click', closeModalAndCamera);
-  if (stopQrBtn) stopQrBtn.addEventListener('click', stopPatientQrScanner);
-
-  if (startQrBtn) {
-    startQrBtn.addEventListener('click', () => {
-      if (errorEl) errorEl.classList.add('hidden');
-      startPatientQrScanner('sync-qr-reader', 'sync-qr-reader-wrap', (decodedText) => {
-        try {
-          const imported = applySyncedQrData(decodedText);
-          modal.classList.add('hidden');
-          alert(`✅ ${imported.name} 様の最新のお薬・食事時間に更新しました！`);
-        } catch (err) {
-          if (errorEl) {
-            errorEl.textContent = 'QRコードの読み取りに失敗しました。薬剤師画面のQRをもう一度映してください。';
-            errorEl.classList.remove('hidden');
-          }
-        }
-      });
-    });
-  }
-
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const code = input.value.trim();
-    if (!extractSyncCode(code)) {
-      errorEl.textContent = '「MED:」から始まる連携コードを入力するか、上のカメラでQRを読み取ってください。';
-      errorEl.classList.remove('hidden');
-      return;
-    }
-
-    try {
-      const imported = applySyncedQrData(code);
-      closeModalAndCamera();
-      alert(`✅ ${imported.name} 様の最新のお薬・食事時間に更新しました！`);
-    } catch (err) {
-      errorEl.textContent = 'コードの読み込みに失敗しました。コピーし直してください。';
-      errorEl.classList.remove('hidden');
-    }
-  });
-}
-
-function initShareLogModal() {
-  const openBtn = document.getElementById('open-share-log-btn');
-  const closeBtn = document.getElementById('close-share-log-btn');
-  const modal = document.getElementById('share-log-modal');
-  const copyBtn = document.getElementById('copy-share-log-btn');
-  const codeInput = document.getElementById('share-log-code-input');
-  const qrImg = document.getElementById('share-log-qr-img');
-
-  if (!openBtn || !modal) return;
-
-  openBtn.addEventListener('click', () => {
-    const bundle = getMyPatientBundle();
-    if (!bundle) return;
-    const logCode = encodePatientLogCode(bundle.patient, bundle.pet.intakeLogs);
-    if (codeInput) codeInput.value = logCode;
-    if (qrImg) {
-      qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(logCode)}`;
-    }
-    modal.classList.remove('hidden');
-  });
-
-  if (closeBtn) {
-    closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
-  }
-
-  if (copyBtn && codeInput) {
-    copyBtn.addEventListener('click', () => {
-      codeInput.select();
-      document.execCommand('copy');
-      alert('服薬記録コードをコピーしました！');
-    });
-  }
-}
-
-function refreshAllMyViews() {
-  renderPatientData();
-  updatePetDisplay();
-  updateHomeCalendarAndPet();
-  renderCalendar();
-}
-
-function initNavigation() {
-  document.querySelectorAll('[data-target]').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      const targetId = e.currentTarget.getAttribute('data-target');
-      if (targetId === 'screen-id-login') return;
-
-      stopPatientQrScanner();
-      showScreen(targetId);
-      if (targetId === 'screen-home') {
-        updateHomeCalendarAndPet();
-      } else if (targetId === 'screen-med') {
-        renderPatientData();
-      } else if (targetId === 'screen-calendar') {
-        calendarState.selectedDateStr = homeCalState.selectedDateStr || getTodayStr();
-        calendarState.currentDate = new Date(homeCalState.currentDate);
-        updateSelectedDateHeader(calendarState.selectedDateStr);
-        renderCalendar();
-        renderEvents();
-      } else if (targetId === 'screen-pet') {
-        updatePetDisplay();
-      }
-    });
-  });
-}
-
-function showScreen(screenId) {
-  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  const targetElem = document.getElementById(screenId);
-  if (targetElem) targetElem.classList.add('active');
-}
-
-/* ===================================================
-   ホーム画面のGoogleカレンダー風ウィジェット
-=================================================== */
-function initHomeGoogleCalendar() {
-  const prevBtn = document.getElementById('home-gcal-prev');
-  const nextBtn = document.getElementById('home-gcal-next');
-
-  if (prevBtn) {
-    prevBtn.addEventListener('click', () => {
-      homeCalState.currentDate.setMonth(homeCalState.currentDate.getMonth() - 1);
-      renderHomeGoogleCalendar();
-    });
-  }
-
-  if (nextBtn) {
-    nextBtn.addEventListener('click', () => {
-      homeCalState.currentDate.setMonth(homeCalState.currentDate.getMonth() + 1);
-      renderHomeGoogleCalendar();
-    });
-  }
-}
-
-function getDefaultColorForCategory(category) {
-  if (!category) return '#1a73e8';
-  if (category.includes('🏥')) return '#d93025';
-  if (category.includes('💊')) return '#0b8043';
-  if (category.includes('🦷')) return '#039be5';
-  if (category.includes('🛒')) return '#f4511e';
-  if (category.includes('🎂')) return '#8e24aa';
-  return '#1a73e8';
-}
-
-function renderHomeGoogleCalendar() {
-  const bundle = getMyPatientBundle();
-  if (!bundle) return;
-  const { pet } = bundle;
-
-  const titleEl = document.getElementById('home-gcal-title');
-  const gridEl = document.getElementById('home-gcal-grid');
-  if (!titleEl || !gridEl) return;
-
-  const year = homeCalState.currentDate.getFullYear();
-  const month = homeCalState.currentDate.getMonth();
-  titleEl.textContent = `${year}年 ${month + 1}月`;
-
-  gridEl.innerHTML = '';
-
-  const firstDay = new Date(year, month, 1).getDay();
-  const lastDate = new Date(year, month + 1, 0).getDate();
-  const totalCells = Math.ceil((firstDay + lastDate) / 7) * 7;
-
-  const todayStr = getTodayStr();
-  const eventsMap = pet.events || {};
-
-  for (let i = 0; i < totalCells; i++) {
-    const cell = document.createElement('div');
-    const dayOfWeek = i % 7;
-    cell.className = 'gcal-cell';
-    if (dayOfWeek === 0) cell.classList.add('sun');
-    if (dayOfWeek === 6) cell.classList.add('sat');
-
-    const dateNum = i - firstDay + 1;
-    if (dateNum < 1 || dateNum > lastDate) {
-      cell.classList.add('other-month');
-      gridEl.appendChild(cell);
-      continue;
-    }
-
-    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dateNum).padStart(2, '0')}`;
-    const holidayName = getJapaneseHolidayName(year, month + 1, dateNum);
-
-    if (holidayName) cell.classList.add('holiday');
-    if (dateStr === todayStr) cell.classList.add('today');
-    if (dateStr === homeCalState.selectedDateStr) cell.classList.add('selected');
-
-    const numSpan = document.createElement('div');
-    numSpan.className = 'gcal-day-num';
-    numSpan.textContent = dateNum;
-    cell.appendChild(numSpan);
-
-    if (holidayName) {
-      const holEl = document.createElement('div');
-      holEl.className = 'gcal-holiday-text';
-      holEl.textContent = holidayName;
-      cell.appendChild(holEl);
-    }
-
-    const dayEvents = eventsMap[dateStr] || [];
-    const maxChips = holidayName ? 1 : 2;
-    dayEvents.slice(0, maxChips).forEach(ev => {
-      const chip = document.createElement('div');
-      chip.className = 'gcal-event-chip';
-      chip.style.backgroundColor = ev.color || getDefaultColorForCategory(ev.category);
-      const emojiPrefix = ev.category ? `${ev.category} ` : '';
-      chip.textContent = `${emojiPrefix}${ev.title}`;
-      cell.appendChild(chip);
-    });
-
-    cell.addEventListener('click', () => {
-      homeCalState.selectedDateStr = dateStr;
-      renderHomeGoogleCalendar();
-      updateHomePetSpeechForDate(dateStr);
-    });
-
-    gridEl.appendChild(cell);
-  }
-}
-
-function updateHomePetSpeechForDate(dateStr) {
-  const bundle = getMyPatientBundle();
-  if (!bundle) return;
-  const { patient } = bundle;
-
-  const speechEl = document.getElementById('home-pet-speech');
-  const homePetBody = document.getElementById('home-pet-body');
-  if (!speechEl) return;
-
-  const todayStr = getTodayStr();
-  const events = (bundle.pet.events && bundle.pet.events[dateStr]) || [];
-  const eventNames = events.map(ev => `${ev.category || ''}${ev.time ? ev.time + ' ' : ''}${ev.title}`).join('・');
-
-  const [yStr, mStr, dStr] = dateStr.split('-');
-  const holidayName = getJapaneseHolidayName(Number(yStr), Number(mStr), Number(dStr));
-  const holidayPrefix = holidayName ? `【${holidayName}】` : '';
-
-  const untakenSlots = TIME_SLOTS.filter(slot => {
-    const info = getSlotAlarmInfo(patient, slot);
-    return info.hasMeds && getSlotStatusForDate(bundle, todayStr, slot) !== 'taken';
-  });
-
-  let message = '';
-  let homeMood = 'normal';
-
-  if (dateStr === todayStr) {
-    if (untakenSlots.length > 0) {
-      const nextSlot = untakenSlots[0];
-      const nextInfo = getSlotAlarmInfo(patient, nextSlot);
-      message = `${holidayPrefix}次は${nextSlot}のお薬（${nextInfo.alarmTime}頃）だよチュ！スタンプカードも見てね！`;
-      homeMood = 'worried';
-    } else if (events.length > 0) {
-      message = `${holidayPrefix}今日の予定は「${eventNames}」だよチュ！お薬スタンプもバッチリだね！`;
-      homeMood = 'wink';
-    } else {
-      message = `${holidayPrefix}今日のお薬スタンプは全部バッチリだね！ゆっくり過ごそうチュ！`;
-      homeMood = 'wink';
-    }
-  } else {
-    const dateLabel = `${Number(mStr)}月${Number(dStr)}日`;
-    if (events.length > 0) {
-      message = `${dateLabel}${holidayPrefix}の予定は「${eventNames}」が入っているよチュ！`;
-      homeMood = 'wink';
-    } else if (holidayName) {
-      message = `${dateLabel}は「${holidayName}」でお休みだよチュ！予定があれば右上の「＋予定管理」から追加してね！`;
-      homeMood = 'wink';
-    } else {
-      message = `${dateLabel}の予定はまだないよチュ！右上の「＋予定管理」から追加できるのだ！`;
-      homeMood = 'normal';
-    }
-  }
-
-  speechEl.textContent = message;
-  if (homePetBody) {
-    homePetBody.innerHTML = createCuteHamsterSVG(bundle.pet.level, homeMood);
-  }
-}
-
-function createCuteHamsterSVG(level, mood) {
-  const cappedLevel = Math.min(level || 1, 100);
-  const evoTier = Math.floor(cappedLevel / 5);
-
-  let accessorySVG = '';
-  if (evoTier >= 20) {
-    accessorySVG = `
-      <polygon points="44,24 50,11 60,18 70,11 76,24" fill="#ffd43b" stroke="#5c3a21" stroke-width="2.5" stroke-linejoin="round"/>
-      <circle cx="50" cy="11" r="2.5" fill="#ff6b6b"/><circle cx="60" cy="18" r="2.5" fill="#339af0"/><circle cx="70" cy="11" r="2.5" fill="#51cf66"/>
-      <text x="14" y="34" font-size="14">✨</text><text x="92" y="34" font-size="14">✨</text>
-    `;
-  } else if (evoTier >= 15) {
-    accessorySVG = `
-      <polygon points="46,24 52,13 60,19 68,13 74,24" fill="#fcc419" stroke="#5c3a21" stroke-width="2.5" stroke-linejoin="round"/>
-      <circle cx="60" cy="19" r="2.5" fill="#ff6b6b"/>
-    `;
-  } else if (evoTier >= 12) {
-    accessorySVG = `
-      <path d="M 22 68 Q 6 54 16 44 Q 26 52 26 64 Z" fill="#ffffff" stroke="#5c3a21" stroke-width="2.5"/>
-      <path d="M 98 68 Q 114 54 104 44 Q 94 52 94 64 Z" fill="#ffffff" stroke="#5c3a21" stroke-width="2.5"/>
-    `;
-  } else if (evoTier >= 9) {
-    accessorySVG = `
-      <path d="M 33 78 Q 60 88 87 78 L 84 88 Q 60 97 36 88 Z" fill="#ff6b6b" stroke="#5c3a21" stroke-width="2.5"/>
-      <rect x="68" y="83" width="11" height="18" rx="4" fill="#fa5252" stroke="#5c3a21" stroke-width="2.5"/>
-    `;
-  } else if (evoTier >= 6) {
-    accessorySVG = `
-      <circle cx="80" cy="24" r="5" fill="#ff8787" stroke="#5c3a21" stroke-width="2"/>
-      <circle cx="88" cy="28" r="5" fill="#ff8787" stroke="#5c3a21" stroke-width="2"/>
-      <circle cx="84" cy="35" r="5" fill="#ff8787" stroke="#5c3a21" stroke-width="2"/>
-      <circle cx="76" cy="31" r="5" fill="#ff8787" stroke="#5c3a21" stroke-width="2"/>
-      <circle cx="82" cy="29" r="4" fill="#ffe066"/>
-    `;
-  } else if (evoTier >= 3) {
-    accessorySVG = `
-      <polygon points="60,23 48,16 50,28" fill="#ff6b81" stroke="#5c3a21" stroke-width="2.5" stroke-linejoin="round"/>
-      <polygon points="60,23 72,16 70,28" fill="#ff6b81" stroke="#5c3a21" stroke-width="2.5" stroke-linejoin="round"/>
-      <circle cx="60" cy="23" r="4" fill="#ff4757" stroke="#5c3a21" stroke-width="2"/>
-    `;
-  } else if (evoTier >= 1) {
-    accessorySVG = `
-      <path d="M 60 24 Q 60 15 68 12" stroke="#5c3a21" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <ellipse cx="72" cy="12" rx="7" ry="4" transform="rotate(-20 72 12)" fill="#51cf66" stroke="#5c3a21" stroke-width="2"/>
-    `;
-  }
-
-  let faceAndHandsSVG = '';
-
-  if (mood === 'eating') {
-    faceAndHandsSVG = `
-      <path d="M 27 57 Q 21 63 27 69" stroke="#5c3a21" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <path d="M 93 57 Q 99 63 93 69" stroke="#5c3a21" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <line x1="15" y1="46" x2="21" y2="50" stroke="#f39c12" stroke-width="2.5" stroke-linecap="round"/>
-      <line x1="105" y1="46" x2="99" y2="50" stroke="#f39c12" stroke-width="2.5" stroke-linecap="round"/>
-      <path d="M 38 51 Q 44 45 50 51" stroke="#5c3a21" stroke-width="3" fill="none" stroke-linecap="round"/>
-      <path d="M 70 51 Q 76 45 82 51" stroke="#5c3a21" stroke-width="3" fill="none" stroke-linecap="round"/>
-      <ellipse cx="34" cy="61" rx="7" ry="4.5" fill="#ff8fa3" opacity="0.75"/>
-      <ellipse cx="86" cy="61" rx="7" ry="4.5" fill="#ff8fa3" opacity="0.75"/>
-      <ellipse cx="60" cy="56" rx="3.5" ry="2.5" fill="#ff8787"/>
-      <path d="M 53 61 Q 56.5 65 60 61 Q 63.5 65 67 61" stroke="#5c3a21" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <ellipse cx="60" cy="77" rx="9" ry="14" fill="#635852" stroke="#5c3a21" stroke-width="2.5"/>
-      <path d="M 56 65 Q 54 77 56 89" stroke="#f1f3f5" stroke-width="2" fill="none"/>
-      <path d="M 60 64 L 60 90" stroke="#f1f3f5" stroke-width="2"/>
-      <path d="M 64 65 Q 66 77 64 89" stroke="#f1f3f5" stroke-width="2" fill="none"/>
-      <ellipse cx="49" cy="77" rx="6" ry="5" fill="#ffc9c9" stroke="#5c3a21" stroke-width="2.5"/>
-      <ellipse cx="71" cy="77" rx="6" ry="5" fill="#ffc9c9" stroke="#5c3a21" stroke-width="2.5"/>
-    `;
-  } else if (mood === 'worried') {
-    faceAndHandsSVG = `
-      <line x1="38" y1="44" x2="48" y2="41" stroke="#5c3a21" stroke-width="2.5" stroke-linecap="round"/>
-      <line x1="82" y1="44" x2="72" y2="41" stroke="#5c3a21" stroke-width="2.5" stroke-linecap="round"/>
-      <circle cx="44" cy="52" r="5.5" fill="#3d2616"/>
-      <circle cx="42.5" cy="50" r="2" fill="#ffffff"/>
-      <circle cx="76" cy="52" r="5.5" fill="#3d2616"/>
-      <circle cx="74.5" cy="50" r="2" fill="#ffffff"/>
-      <path d="M 96 42 Q 100 48 96 51 Q 92 48 96 42 Z" fill="#74c0fc"/>
-      <ellipse cx="34" cy="61" rx="6.5" ry="4" fill="#ff8fa3" opacity="0.65"/>
-      <ellipse cx="86" cy="61" rx="6.5" ry="4" fill="#ff8fa3" opacity="0.65"/>
-      <ellipse cx="60" cy="57" rx="3.5" ry="2.5" fill="#ff8787"/>
-      <path d="M 54 65 Q 60 61 66 65" stroke="#5c3a21" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <path d="M 46 73 Q 51 77 46 81" stroke="#5c3a21" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <path d="M 74 73 Q 69 77 74 81" stroke="#5c3a21" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-    `;
-  } else if (mood === 'wink') {
-    faceAndHandsSVG = `
-      <line x1="15" y1="45" x2="21" y2="49" stroke="#f39c12" stroke-width="2.5" stroke-linecap="round"/>
-      <line x1="105" y1="45" x2="99" y2="49" stroke="#f39c12" stroke-width="2.5" stroke-linecap="round"/>
-      <path d="M 38 52 Q 44 47 50 52" stroke="#5c3a21" stroke-width="3" fill="none" stroke-linecap="round"/>
-      <circle cx="76" cy="52" r="5.5" fill="#3d2616"/>
-      <circle cx="74.5" cy="50" r="2" fill="#ffffff"/>
-      <ellipse cx="34" cy="61" rx="7" ry="4.5" fill="#ff8fa3" opacity="0.75"/>
-      <ellipse cx="86" cy="61" rx="7" ry="4.5" fill="#ff8fa3" opacity="0.75"/>
-      <ellipse cx="60" cy="56" rx="3.5" ry="2.5" fill="#ff8787"/>
-      <path d="M 53 60 Q 56.5 64 60 60 Q 63.5 64 67 60" stroke="#5c3a21" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <path d="M 32 68 Q 26 54 36 52 Q 42 54 41 68" fill="#f5b062" stroke="#5c3a21" stroke-width="2.5" stroke-linecap="round"/>
-      <path d="M 72 74 Q 67 78 72 82" stroke="#5c3a21" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-    `;
-  } else {
-    faceAndHandsSVG = `
-      <circle cx="44" cy="51" r="5.8" fill="#3d2616"/>
-      <circle cx="42" cy="49" r="2.2" fill="#ffffff"/>
-      <circle cx="76" cy="51" r="5.8" fill="#3d2616"/>
-      <circle cx="74" cy="49" r="2.2" fill="#ffffff"/>
-      <ellipse cx="34" cy="60" rx="7" ry="4.5" fill="#ff8fa3" opacity="0.7"/>
-      <ellipse cx="86" cy="60" rx="7" ry="4.5" fill="#ff8fa3" opacity="0.7"/>
-      <ellipse cx="60" cy="56" rx="3.5" ry="2.5" fill="#ff8787"/>
-      <path d="M 53 60 Q 56.5 64 60 60 Q 63.5 64 67 60" stroke="#5c3a21" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <ellipse cx="60" cy="78" rx="8" ry="13" fill="#635852" stroke="#5c3a21" stroke-width="2.5"/>
-      <path d="M 57 67 Q 55 78 57 89" stroke="#f1f3f5" stroke-width="1.8" fill="none"/>
-      <path d="M 60 66 L 60 90" stroke="#f1f3f5" stroke-width="1.8"/>
-      <path d="M 63 67 Q 65 78 63 89" stroke="#f1f3f5" stroke-width="1.8" fill="none"/>
-      <ellipse cx="50" cy="78" rx="5.5" ry="4.5" fill="#ffc9c9" stroke="#5c3a21" stroke-width="2.5"/>
-      <ellipse cx="70" cy="78" rx="5.5" ry="4.5" fill="#ffc9c9" stroke="#5c3a21" stroke-width="2.5"/>
-    `;
-  }
-
-  return `
-    <svg viewBox="0 0 120 120" class="hamster-svg-art">
-      <circle cx="35" cy="31" r="12" fill="#f5b062" stroke="#5c3a21" stroke-width="3"/>
-      <circle cx="35" cy="32" r="6.5" fill="#ffb8c6"/>
-      <circle cx="85" cy="31" r="12" fill="#f5b062" stroke="#5c3a21" stroke-width="3"/>
-      <circle cx="85" cy="32" r="6.5" fill="#ffb8c6"/>
-      <path d="M 55 24 L 58 19 L 60 23 L 63 19 L 65 24" stroke="#5c3a21" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M 32 45 C 32 27, 88 27, 88 45 C 97 53, 98 66, 91 74 C 95 88, 86 102, 60 102 C 34 102, 25 88, 29 74 C 22 66, 23 53, 32 45 Z" fill="#f5b062" stroke="#5c3a21" stroke-width="3"/>
-      <path d="M 43 56 C 43 49, 77 49, 77 56 C 84 63, 86 98, 60 98 C 34 98, 36 63, 43 56 Z" fill="#fff9eb"/>
-      <ellipse cx="44" cy="103" rx="8" ry="4.5" fill="#ffc9c9" stroke="#5c3a21" stroke-width="2.5"/>
-      <ellipse cx="76" cy="103" rx="8" ry="4.5" fill="#ffc9c9" stroke="#5c3a21" stroke-width="2.5"/>
-      ${faceAndHandsSVG}
-      ${accessorySVG}
-    </svg>
-  `;
-}
-
-function getHamsterScale(level) {
-  const cappedLevel = Math.min(level || 1, 100);
-  const evoTier = Math.floor(cappedLevel / 5);
-  return (0.84 + evoTier * 0.019).toFixed(3);
-}
-
-function updateHomeCalendarAndPet() {
-  const bundle = getMyPatientBundle();
-  if (!bundle) return;
-  const { patient } = bundle;
-
-  const openingBadge = document.getElementById('opening-user-badge');
-  if (openingBadge) openingBadge.textContent = `${patient.name} 様 専用`;
-
-  renderHomeGoogleCalendar();
-  updateHomePetSpeechForDate(homeCalState.selectedDateStr || getTodayStr());
-}
-
-function initPetSystem() {
-  const tabGohan = document.getElementById('tab-btn-gohan');
-  const tabTalk = document.getElementById('tab-btn-talk');
-  const contentGohan = document.getElementById('tab-content-gohan');
-  const contentTalk = document.getElementById('tab-content-talk');
-
-  if (tabGohan && tabTalk) {
-    tabGohan.addEventListener('click', () => {
-      tabGohan.classList.add('active'); tabTalk.classList.remove('active');
-      contentGohan.classList.add('active'); contentTalk.classList.remove('active');
-    });
-
-    tabTalk.addEventListener('click', () => {
-      tabTalk.classList.add('active'); tabGohan.classList.remove('active');
-      contentTalk.classList.add('active'); contentGohan.classList.remove('active');
-    });
-  }
-
-  document.querySelectorAll('.food-card').forEach(card => {
-    card.addEventListener('click', () => {
-      const bundle = getMyPatientBundle();
-      if (!bundle) return;
-      const { pet } = bundle;
-
-      const cost = parseInt(card.getAttribute('data-cost'), 10);
-      const expGain = parseInt(card.getAttribute('data-exp'), 10);
-      const loveGain = parseInt(card.getAttribute('data-love') || '5', 10);
-      const foodName = card.getAttribute('data-food');
-
-      if (pet.coins >= cost) {
-        const oldLevel = pet.level || 1;
-        let newLevel = oldLevel;
-
-        updateMyPetData(p => {
-          p.coins -= cost;
-          p.love = Math.min(100, (p.love || 0) + loveGain);
-          p.exp = (p.exp || 0) + expGain;
-          p.level = Math.floor(p.exp / 30) + 1;
-          newLevel = p.level;
-        });
-
-        triggerTempPetMood('eating', 3500);
-        updatePetDisplay();
-
-        const oldEvo = Math.floor(Math.min(oldLevel, 100) / 5);
-        const newEvo = Math.floor(Math.min(newLevel, 100) / 5);
-
-        if (newEvo > oldEvo) {
-          alert(`🎉 おめでとう！ Lv.${newLevel} に成長してハムスターの姿が変化しました！`);
-        } else if (newLevel > oldLevel) {
-          alert(`🎉 レベルアップ！ Lv.${newLevel} になりました！`);
-        } else {
-          alert(`ハムスターに${foodName}をあげました！もぐもぐ大喜び！`);
-        }
-      } else {
-        alert('コインが足りません！計算をしてコインを集めましょう。');
-      }
-    });
-  });
-
-  const input = document.getElementById('talk-input');
-  const sendBtn = document.getElementById('talk-send-btn');
-
-  if (sendBtn && input) {
-    const sendMessage = async () => {
-      const text = input.value.trim();
-      if (!text) return;
-
-      appendChatBubble(text, 'user');
-      input.value = '';
-
-      const tempBubble = appendChatBubble('考え中チュ...', 'pet');
-      const reply = await fetchAIReply(text);
-      tempBubble.textContent = reply;
-      triggerTempPetMood('wink', 2500);
-    };
-
-    sendBtn.addEventListener('click', sendMessage);
-    input.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
-  }
-}
-
-function triggerTempPetMood(mood, durationMs) {
-  petTempMood = mood;
-  updatePetDisplay();
-  if (petMoodTimer) clearTimeout(petMoodTimer);
-  petMoodTimer = setTimeout(() => {
-    petTempMood = null;
-    updatePetDisplay();
-  }, durationMs);
-}
-
-async function callGroqModel(modelName, userText) {
-  const bundle = getMyPatientBundle();
-  const patientName = bundle ? bundle.patient.name : 'あなた';
-  const level = bundle ? bundle.pet.level : 1;
-
-  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${GROQ_API_KEY.trim()}`
-    },
-    body: JSON.stringify({
-      model: modelName,
-      messages: [
-        {
-          role: 'system',
-          content: `あなたは${patientName}さんを心から癒す可愛い相棒ハムスター（現在Lv.${level}）です。語尾に「チュ」「～のだ」をつけて、優しく丁寧な日本語（70文字以内）で返答してください。`
-        },
-        {
-          role: 'user',
-          content: userText
-        }
-      ],
-      temperature: 0.7,
-      max_tokens: 512
-    })
-  });
-
-  if (!response.ok) throw new Error(`Groq API Error: ${response.status}`);
-  const data = await response.json();
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) throw new Error('Empty response');
-  return content.trim();
-}
-
-async function fetchAIReply(userText) {
-  if (GROQ_API_KEY && GROQ_API_KEY.trim() !== '') {
-    try {
-      return await callGroqModel('openai/gpt-oss-120b', userText);
-    } catch (e) {
-      try {
-        return await callGroqModel('openai/gpt-oss-20b', userText);
-      } catch (e2) {
-        console.error('Groq API通信エラー:', e2);
-      }
-    }
-  }
-  return generateLevelBasedReply(userText);
-}
-
-function generateLevelBasedReply(text) {
-  const bundle = getMyPatientBundle();
-  const level = bundle ? (bundle.pet.level || 1) : 1;
-
-  if (text.includes('天気') || text.includes('雨') || text.includes('晴れ') || text.includes('暑い') || text.includes('寒い')) {
-    return '今日もお外の空気をすうと気持ちいいチュ！無理せず快適にお過ごしくださいね！';
-  }
-  if (text.includes('ご飯') || text.includes('ごはん') || text.includes('食べ') || text.includes('腹')) {
-    return '美味しいものを食べると元気が湧いてくるチュ！僕にもひまわりの種をちょうだいね！';
-  }
-  if (text.includes('くすり') || text.includes('薬') || text.includes('時間')) {
-    return 'お薬をしっかり飲んで素晴らしいチュ！健康が一番大切なのだ！';
-  }
-  if (text.includes('ありがと') || text.includes('感謝')) {
-    return 'こちらこそいつも温かくしてくれてありがとうチュ！大好きだよ！';
-  }
-  if (text.includes('つかれた') || text.includes('しんどい') || text.includes('痛い')) {
-    return '大丈夫チュ？無理は厳禁だよ。温かい飲み物を飲んでゆっくり休みましょうね。';
-  }
-
-  const pool = [
-    `「${text}」って教えてくれてありがとうチュ！とっても嬉しいのだ！`,
-    'お話できて楽しいチュ！今日も一緒にのんびり過ごそうね！',
-    '計算テストも無理のないペースで楽しんでねチュ！'
-  ];
-
-  if (level >= 5) {
-    pool.push('少しずつ大きくなってきた気がするチュ！いつもごはんをありがとうなのだ！');
-  }
-  if (level >= 15) {
-    pool.push('あなたが笑顔でいてくれると、僕もほっぺが落ちそうなくらい幸せチュ！');
-  }
-  if (level >= 30) {
-    pool.push('もうすっかり大親友だチュ！いつも一緒にお話しできて嬉しいのだ！');
-  }
-
-  return pool[Math.floor(Math.random() * pool.length)];
-}
-
-function updatePetDisplay() {
-  const bundle = getMyPatientBundle();
-  if (!bundle) return;
-  const { pet } = bundle;
-
-  const coinElem = document.getElementById('coin-count');
-  const loveElem = document.getElementById('pet-love');
-  const levelElem = document.getElementById('pet-level');
-  const stageElem = document.getElementById('pet-stage-name');
-  const petBody = document.getElementById('pet-character-body');
-  const openingSlot = document.getElementById('opening-pet-slot');
-
-  const level = pet.level || 1;
-  if (coinElem) coinElem.textContent = pet.coins || 0;
-  if (loveElem) loveElem.textContent = pet.love || 0;
-  if (levelElem) levelElem.textContent = level;
-
-  const currentLevelExp = (pet.exp || 0) % 30;
-  const neededExp = 30 - currentLevelExp;
-  const progressPercent = (currentLevelExp / 30) * 100;
-
-  const barFill = document.getElementById('exp-bar-fill');
-  const expTextEl = document.getElementById('exp-status-text');
-  if (level >= 100) {
-    if (barFill) barFill.style.width = '100%';
-    if (expTextEl) expTextEl.innerHTML = '<strong>最大サイズに成長しました！（Lv.100達成）</strong>';
-  } else {
-    if (barFill) barFill.style.width = `${progressPercent}%`;
-    if (expTextEl) expTextEl.innerHTML = `あと <strong>${neededExp}</strong> でレベルアップ！`;
-  }
-
-  let stageName = '赤ちゃんハム';
-  if (level >= 100) stageName = '王様ハム（最大成長）';
-  else if (level >= 75) stageName = 'ティアラハム';
-  else if (level >= 60) stageName = 'エンジェルハム';
-  else if (level >= 45) stageName = 'おしゃれハム';
-  else if (level >= 30) stageName = 'お花見ハム';
-  else if (level >= 15) stageName = 'リボンハム';
-  else if (level >= 5) stageName = 'ふたばハム';
-
-  if (stageElem) stageElem.textContent = stageName;
-
-  const isMedTakenToday = (pet.medTakenDate === getTodayStr());
-  const currentMood = petTempMood || (isMedTakenToday ? 'wink' : 'normal');
-
-  if (petBody) {
-    petBody.innerHTML = createCuteHamsterSVG(level, currentMood);
-    petBody.style.transform = `scale(${getHamsterScale(level)})`;
-  }
-
-  if (openingSlot) {
-    openingSlot.innerHTML = createCuteHamsterSVG(level, 'wink');
-  }
-}
-
-function appendChatBubble(text, sender) {
-  const history = document.getElementById('chat-history');
-  if (!history) return;
-  const bubble = document.createElement('div');
-  bubble.className = `chat-bubble ${sender === 'user' ? 'user-bubble' : 'pet-bubble'}`;
-  bubble.textContent = text;
-  history.appendChild(bubble);
-  history.scrollTop = history.scrollHeight;
-  return bubble;
-}
-
-function initCalcSystem() {
-  const menu = document.getElementById('calc-menu');
-  const game = document.getElementById('calc-game');
-  const result = document.getElementById('calc-result');
-  const userAns = document.getElementById('user-answer');
-  const feedbackEl = document.getElementById('calc-feedback');
-
-  document.querySelectorAll('.calc-op-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      document.querySelectorAll('.calc-op-btn').forEach(b => b.classList.remove('active'));
-      e.currentTarget.classList.add('active');
-      calcState.selectedOp = e.currentTarget.getAttribute('data-op');
-    });
-  });
-
-  document.querySelectorAll('.calc-diff-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      document.querySelectorAll('.calc-diff-btn').forEach(b => b.classList.remove('active'));
-      e.currentTarget.classList.add('active');
-      calcState.selectedDiff = e.currentTarget.getAttribute('data-diff');
-    });
-  });
-
-  document.getElementById('start-calc-btn').addEventListener('click', () => {
-    calcState.questionIndex = 0;
-    calcState.correctCount = 0;
-    calcState.earnedCoins = 0;
-    calcState.isChecking = false;
-    if (feedbackEl) feedbackEl.classList.add('hidden');
-    menu.classList.add('hidden');
-    result.classList.add('hidden');
-    game.classList.remove('hidden');
-    generateQuestion();
-  });
-
-  document.getElementById('calc-quit-btn').addEventListener('click', () => {
-    calcState.isChecking = false;
-    game.classList.add('hidden');
-    menu.classList.remove('hidden');
-    if (userAns) userAns.textContent = '';
-    if (feedbackEl) feedbackEl.classList.add('hidden');
-  });
-
-  document.getElementById('calc-retry-btn').addEventListener('click', () => {
-    result.classList.add('hidden');
-    menu.classList.remove('hidden');
-  });
-
-  document.querySelectorAll('.num-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      if (calcState.isChecking) return;
-      const val = e.currentTarget.textContent;
-      if (val === '消す') { if (userAns) userAns.textContent = ''; }
-      else if (val === '確定') submitAnswer();
-      else if (userAns && userAns.textContent.length < 5) userAns.textContent += val;
-    });
-  });
-}
-
-function generateQuestion() {
-  let max = calcState.selectedDiff === 'mid' ? 50 : (calcState.selectedDiff === 'hard' ? 100 : 10);
-  let a = Math.floor(Math.random() * max) + 1;
-  let b = Math.floor(Math.random() * max) + 1;
-  let ans = 0;
-
-  if (calcState.selectedOp === '+') ans = a + b;
-  if (calcState.selectedOp === '-') { if (a < b) [a, b] = [b, a]; ans = a - b; }
-  if (calcState.selectedOp === '*') {
-    a = Math.floor(Math.random() * (calcState.selectedDiff === 'easy' ? 9 : (calcState.selectedDiff === 'mid' ? 15 : 25))) + 1;
-    b = Math.floor(Math.random() * 9) + 1;
-    ans = a * b;
-  }
-  if (calcState.selectedOp === '/') {
-    ans = Math.floor(Math.random() * 9) + 1;
-    b = Math.floor(Math.random() * (calcState.selectedDiff === 'easy' ? 5 : 9)) + 1;
-    a = ans * b;
-  }
-
-  calcState.currentQuestion = { a, b, ans, op: calcState.selectedOp };
-  const opSymbol = calcState.selectedOp === '*' ? '×' : (calcState.selectedOp === '/' ? '÷' : calcState.selectedOp);
-
-  document.getElementById('calc-progress-text').textContent = `第 ${calcState.questionIndex + 1} / 10 問`;
-  document.getElementById('question-text').textContent = `${a} ${opSymbol} ${b} = ?`;
-  document.getElementById('user-answer').textContent = '';
-
-  const feedbackEl = document.getElementById('calc-feedback');
-  if (feedbackEl) feedbackEl.classList.add('hidden');
-}
-
-function submitAnswer() {
-  const uAns = document.getElementById('user-answer');
-  const feedbackEl = document.getElementById('calc-feedback');
-  if (!uAns || uAns.textContent === '' || calcState.isChecking) return;
-
-  calcState.isChecking = true;
-  const userVal = parseInt(uAns.textContent, 10);
-  const correctAns = calcState.currentQuestion.ans;
-  const coinPerQuestion = calcState.selectedDiff === 'easy' ? 1 : (calcState.selectedDiff === 'mid' ? 2 : 3);
-
-  if (feedbackEl) {
-    feedbackEl.classList.remove('hidden', 'correct', 'wrong');
-    if (userVal === correctAns) {
-      calcState.correctCount++;
-      calcState.earnedCoins += coinPerQuestion;
-      feedbackEl.classList.add('correct');
-      feedbackEl.textContent = `⭕ 正解！ 答え：${correctAns}`;
-    } else {
-      feedbackEl.classList.add('wrong');
-      feedbackEl.textContent = `❌ ざんねん… 答え：${correctAns}`;
-    }
-  }
-
-  setTimeout(() => {
-    calcState.isChecking = false;
-    calcState.questionIndex++;
-    if (calcState.questionIndex < 10) {
-      generateQuestion();
-    } else {
-      showCalcResult();
-    }
-  }, 1300);
-}
-
-function showCalcResult() {
-  const game = document.getElementById('calc-game');
-  const result = document.getElementById('calc-result');
-
-  updateMyPetData(p => {
-    p.coins = (p.coins || 0) + calcState.earnedCoins;
-  });
-  updatePetDisplay();
-
-  document.getElementById('result-correct-count').textContent = calcState.correctCount;
-  document.getElementById('result-earned-coins').textContent = calcState.earnedCoins;
-
-  game.classList.add('hidden');
-  result.classList.remove('hidden');
-}
-
-/* ===================================================
-   お薬画面・スタンプカード描画
-=================================================== */
-function renderMedStampCard() {
-  const bundle = getMyPatientBundle();
-  if (!bundle) return;
-
-  const gridEl = document.getElementById('med-stamp-grid');
-  const dateLabelEl = document.getElementById('stamp-today-label');
-  if (!gridEl) return;
-
-  const today = new Date();
-  const todayStr = getTodayStr();
-  if (dateLabelEl) {
-    dateLabelEl.textContent = `${today.getMonth() + 1}月${today.getDate()}日`;
-  }
-
-  const slotIcons = { '朝': '🌅', '昼': '☀️', '夕': '🌙' };
-  gridEl.innerHTML = '';
-
-  TIME_SLOTS.forEach(slot => {
-    const info = getSlotAlarmInfo(bundle.patient, slot);
-    const status = getSlotStatusForDate(bundle, todayStr, slot);
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'stamp-slot-btn';
-
-    if (!info.hasMeds) {
-      btn.classList.add('no-med');
-      btn.innerHTML = `
-        <span class="stamp-slot-label">${slotIcons[slot]} ${slot}</span>
-        <span class="stamp-slot-time">お薬なし</span>
-        <div class="stamp-circle">ー</div>
-        <span class="stamp-status-text">対象外</span>
-      `;
-    } else if (status === 'taken') {
-      btn.classList.add('taken');
-      btn.innerHTML = `
-        <span class="stamp-slot-label">${slotIcons[slot]} ${slot}</span>
-        <span class="stamp-slot-time">${info.alarmTime}</span>
-        <div class="stamp-circle">💮</div>
-        <span class="stamp-status-text">⭕ のんだ！</span>
-      `;
-      btn.addEventListener('click', () => {
-        if (confirm(`「${slot}のお薬」の記録を取り消して未服薬に戻しますか？`)) {
-          recordSlotIntakeStatus(slot, 'none', todayStr);
-        }
-      });
-    } else if (status === 'missed') {
-      btn.classList.add('missed');
-      btn.innerHTML = `
-        <span class="stamp-slot-label">${slotIcons[slot]} ${slot}</span>
-        <span class="stamp-slot-time">${info.alarmTime}</span>
-        <div class="stamp-circle">❌</div>
-        <span class="stamp-status-text">まだ（押して完了）</span>
-      `;
-      btn.addEventListener('click', () => {
-        recordSlotIntakeStatus(slot, 'taken', todayStr);
-        alert(`⭕ ${slot}のお薬を「のんだ」に記録しました！`);
-      });
-    } else {
-      btn.classList.add('has-med');
-      btn.innerHTML = `
-        <span class="stamp-slot-label">${slotIcons[slot]} ${slot}</span>
-        <span class="stamp-slot-time">${info.alarmTime}</span>
-        <div class="stamp-circle">押す</div>
-        <span class="stamp-status-text">未服薬</span>
-      `;
-      btn.addEventListener('click', () => {
-        recordSlotIntakeStatus(slot, 'taken', todayStr);
-        alert(`💮 ${slot}のお薬スタンプを押しました！\nこの時間のアラームは鳴りません。`);
-      });
-    }
-
-    gridEl.appendChild(btn);
-  });
-}
-
-function renderPatientData() {
-  const bundle = getMyPatientBundle();
-  if (!bundle) return;
-  const { patient } = bundle;
-
-  const nameElem = document.getElementById('patient-display-name');
-  const idElem = document.getElementById('patient-display-id');
-  if (nameElem) nameElem.textContent = `${patient.name} 様`;
-  if (idElem) idElem.textContent = `患者ID: ${patient.id}`;
-
-  renderMedStampCard();
-
-  const schedList = document.getElementById('schedule-list');
-  if (schedList) {
-    schedList.innerHTML = (patient.schedule || []).map(s =>
-      `<li><span>${s.label}</span> <strong>${s.time}</strong></li>`
-    ).join('');
-  }
-
-  const medList = document.getElementById('medicine-list');
-  if (medList) {
-    if (!patient.meds || patient.meds.length === 0) {
-      medList.innerHTML = '<div class="med-item"><div class="med-instruction">現在登録されているお薬はありません</div></div>';
-    } else {
-      medList.innerHTML = patient.meds.map(m => {
-        const timingStr = Array.isArray(m.timing) && m.timing.length > 0 ? m.timing.join('・') : '指定なし';
-        const detailText = m.dosage ? `${timingStr} ／ ${m.dosage}` : timingStr;
-        const newTag = m.isNewlyAdded ? '<span class="new-med-tag">NEW</span>' : '';
-        const pDateTag = m.prescribedDate ? `<span class="prescribed-date-tag">処方日: ${m.prescribedDate}</span>` : '';
-        return `
-          <div class="med-item">
-            <div class="med-name">${m.name}${newTag}${pDateTag}</div>
-            <div class="med-instruction">${detailText}</div>
-          </div>
-        `;
-      }).join('');
-    }
-  }
-}
-
-function initAlarmSystem() {
-  const modal = document.getElementById('alarm-modal');
-  const yesBtn = document.getElementById('alarm-btn-yes');
-  const noBtn = document.getElementById('alarm-btn-no');
-
-  if (yesBtn) {
-    yesBtn.addEventListener('click', () => {
-      stopAlarmSoundLoop();
-      modal.classList.add('hidden');
-      if (activeAlarmContext) {
-        recordSlotIntakeStatus(activeAlarmContext.slot, 'taken', activeAlarmContext.dateStr);
-        alert(`⭕ ${activeAlarmContext.slot}のお薬を「のんだ」に記録しました！ハムスターも大喜びです！`);
-        activeAlarmContext = null;
-      }
-    });
-  }
-
-  if (noBtn) {
-    noBtn.addEventListener('click', () => {
-      stopAlarmSoundLoop();
-      modal.classList.add('hidden');
-      if (activeAlarmContext) {
-        const { dateStr, slot } = activeAlarmContext;
-        recordSlotIntakeStatus(slot, 'missed', dateStr);
-        snoozeReminders[`${dateStr}_${slot}`] = Date.now() + 10 * 60 * 1000;
-        alert(`❌「まだ」で記録しました。\n10分後にまたアラームでお知らせします！`);
-        activeAlarmContext = null;
-      }
-    });
-  }
-}
-
-/* ===================================================
-   詳細カレンダー ＆ 予定追加
-=================================================== */
-function updateSelectedDateHeader(dateStr) {
-  const label = document.getElementById('selected-date-label');
-  const holBadge = document.getElementById('selected-holiday-badge');
-  if (label) label.textContent = `${dateStr} の予定`;
-
-  if (holBadge) {
-    const [y, m, d] = dateStr.split('-').map(Number);
-    const holidayName = getJapaneseHolidayName(y, m, d);
-    if (holidayName) {
-      holBadge.textContent = `🎌 ${holidayName}`;
-      holBadge.classList.remove('hidden');
-    } else {
-      holBadge.classList.add('hidden');
-    }
-  }
-}
-
-function setSelectedEventColor(hexColor) {
-  const hiddenInput = document.getElementById('event-color');
-  if (hiddenInput) hiddenInput.value = hexColor;
-  document.querySelectorAll('#event-color-picker .color-swatch').forEach(btn => {
-    if (btn.getAttribute('data-color') === hexColor) {
-      btn.classList.add('active');
-    } else {
-      btn.classList.remove('active');
-    }
-  });
-}
-
-function initCalendarSystem() {
-  const prevBtn = document.getElementById('prev-month-btn');
-  const nextBtn = document.getElementById('next-month-btn');
-  const openModalBtn = document.getElementById('open-add-event-btn');
-  const closeModalBtn = document.getElementById('close-event-modal-btn');
-  const eventForm = document.getElementById('event-form');
-  const eventModal = document.getElementById('event-modal');
-  const categorySelect = document.getElementById('event-category');
-
-  if (prevBtn) {
-    prevBtn.addEventListener('click', () => {
-      calendarState.currentDate.setMonth(calendarState.currentDate.getMonth() - 1);
-      renderCalendar();
-    });
-  }
-
-  if (nextBtn) {
-    nextBtn.addEventListener('click', () => {
-      calendarState.currentDate.setMonth(calendarState.currentDate.getMonth() + 1);
-      renderCalendar();
-    });
-  }
-
-  if (categorySelect) {
-    categorySelect.addEventListener('change', () => {
-      const selectedOpt = categorySelect.options[categorySelect.selectedIndex];
-      const defColor = selectedOpt ? selectedOpt.getAttribute('data-default-color') : null;
-      if (defColor) setSelectedEventColor(defColor);
-    });
-  }
-
-  document.querySelectorAll('#event-color-picker .color-swatch').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const color = btn.getAttribute('data-color');
-      if (color) setSelectedEventColor(color);
-    });
-  });
-
-  if (openModalBtn) {
-    openModalBtn.addEventListener('click', () => {
-      if (!calendarState.selectedDateStr) {
-        alert('先にカレンダーから日付を選択してください。');
-        return;
-      }
-      if (eventModal) eventModal.classList.remove('hidden');
-    });
-  }
-
-  if (closeModalBtn && eventModal) {
-    closeModalBtn.addEventListener('click', () => {
-      eventModal.classList.add('hidden');
-    });
-  }
-
-  if (eventForm) {
-    eventForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const titleInput = document.getElementById('event-title');
-      const timeInput = document.getElementById('event-time');
-      const colorInput = document.getElementById('event-color');
-
-      const title = titleInput.value.trim();
-      const time = timeInput ? timeInput.value : '';
-      const category = categorySelect ? categorySelect.value : '✏️';
-      const color = colorInput ? colorInput.value : getDefaultColorForCategory(category);
-
-      const dateStr = calendarState.selectedDateStr;
-      updateMyPetData(p => {
-        if (!p.events) p.events = {};
-        if (!p.events[dateStr]) p.events[dateStr] = [];
-        p.events[dateStr].push({ title, time, category, color });
-      });
-
-      homeCalState.selectedDateStr = dateStr;
-      updateHomeCalendarAndPet();
-
-      titleInput.value = '';
-      if (timeInput) timeInput.value = '';
-      if (eventModal) eventModal.classList.add('hidden');
-
-      renderCalendar();
-      renderEvents();
-    });
-  }
-}
-
-function renderCalendar() {
-  const bundle = getMyPatientBundle();
-  if (!bundle) return;
-  const { pet } = bundle;
-
-  const monthTitle = document.getElementById('calendar-month-title');
-  const daysGrid = document.getElementById('calendar-days-grid');
-  if (!monthTitle || !daysGrid) return;
-
-  const year = calendarState.currentDate.getFullYear();
-  const month = calendarState.currentDate.getMonth();
-
-  monthTitle.textContent = `${year}年 ${month + 1}月`;
-  daysGrid.innerHTML = '';
-
-  const firstDay = new Date(year, month, 1).getDay();
-  const lastDate = new Date(year, month + 1, 0).getDate();
-
-  for (let i = 0; i < firstDay; i++) {
-    const cell = document.createElement('div');
-    cell.className = 'day-cell other-month';
-    daysGrid.appendChild(cell);
-  }
-
-  const todayStr = getTodayStr();
-  const eventsMap = pet.events || {};
-
-  for (let date = 1; date <= lastDate; date++) {
-    const cell = document.createElement('div');
-    const dow = (firstDay + date - 1) % 7;
-    cell.className = 'day-cell';
-    if (dow === 0) cell.classList.add('sun');
-    if (dow === 6) cell.classList.add('sat');
-    cell.textContent = date;
-
-    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(date).padStart(2, '0')}`;
-    const holidayName = getJapaneseHolidayName(year, month + 1, date);
-
-    if (holidayName) cell.classList.add('holiday');
-    if (dateStr === todayStr) cell.classList.add('today');
-    if (dateStr === calendarState.selectedDateStr) cell.classList.add('selected');
-
-    if (eventsMap[dateStr] && eventsMap[dateStr].length > 0) {
-      const dot = document.createElement('div');
-      dot.className = 'event-dot';
-      dot.style.backgroundColor = eventsMap[dateStr][0].color || '#2f9e44';
-      cell.appendChild(dot);
-    }
-
-    cell.addEventListener('click', () => {
-      calendarState.selectedDateStr = dateStr;
-      homeCalState.selectedDateStr = dateStr;
-      updateSelectedDateHeader(dateStr);
-      renderCalendar();
-      renderEvents();
-    });
-
-    daysGrid.appendChild(cell);
-  }
-}
-
-function renderEvents() {
-  const bundle = getMyPatientBundle();
-  if (!bundle) return;
-  const { pet } = bundle;
-
-  const eventsList = document.getElementById('selected-day-events');
-  if (!eventsList) return;
-
-  eventsList.innerHTML = '';
-  const dateStr = calendarState.selectedDateStr;
-  const dayEvents = (pet.events && pet.events[dateStr]) || [];
-
-  if (dayEvents.length === 0) {
-    eventsList.innerHTML = '<p class="empty-msg">予定はありません</p>';
-    return;
-  }
-
-  dayEvents.forEach((ev, index) => {
-    const item = document.createElement('div');
-    item.className = 'event-item';
-    const dotColor = ev.color || getDefaultColorForCategory(ev.category);
-    item.innerHTML = `
-      <span>
-        <span class="event-color-dot" style="background:${dotColor};"></span>
-        ${ev.category || ''} ${ev.time ? ev.time + ' ' : ''}${ev.title}
-      </span>
-      <button class="delete-event-btn" onclick="deleteEvent('${dateStr}', ${index})">✕</button>
-    `;
-    eventsList.appendChild(item);
-  });
-}
-
-window.deleteEvent = function(dateStr, index) {
-  updateMyPetData(p => {
-    if (!p.events || !p.events[dateStr]) return;
-    p.events[dateStr].splice(index, 1);
-    if (p.events[dateStr].length === 0) delete p.events[dateStr];
-  });
-
-  updateHomeCalendarAndPet();
-  renderCalendar();
-  renderEvents();
-};
+  const closeModalAndCamera = ()
