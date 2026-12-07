@@ -391,7 +391,8 @@ function startAlarmWatcher() {
 }
 
 /* ===================================================
-   3Dハムスター ＆ 木のお部屋（安全フォールバック付き）
+   もふもふチンチラ風・激かわ3Dモデル ＆ 木のお部屋
+   （完全オリジナルプロシージャル生成・著作権フリー）
 =================================================== */
 const hamster3DInstances = {};
 
@@ -403,7 +404,7 @@ function getCurrentSeasonInfo() {
   return { key: 'winter', name: '冬', lightColor: 0xedf6ff };
 }
 
-function createFurMaps() {
+function createChinchillaFurMaps() {
   const colorCanvas = document.createElement('canvas');
   colorCanvas.width = 512; colorCanvas.height = 512;
   const ctx = colorCanvas.getContext('2d');
@@ -411,26 +412,28 @@ function createFurMaps() {
   bumpCanvas.width = 512; bumpCanvas.height = 512;
   const bctx = bumpCanvas.getContext('2d');
 
+  // チンチラ風の優しいシルバーグレー〜パールホワイトのグラデーション
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0, '#dc8b3e');
-  grad.addColorStop(0.52, '#edae66');
-  grad.addColorStop(0.85, '#fbe5c8');
-  grad.addColorStop(1, '#fffaf0');
+  grad.addColorStop(0, '#7c828d');
+  grad.addColorStop(0.45, '#9ea5b1');
+  grad.addColorStop(0.75, '#d8dde5');
+  grad.addColorStop(1, '#ffffff');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 512);
 
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 9000; i++) {
+  // ふわふわの繊細な毛並みストローク
+  for (let i = 0; i < 12000; i++) {
     const x = Math.random() * 512, y = Math.random() * 512;
-    const len = 5 + Math.random() * 8, sway = (Math.random() - 0.5) * 3;
-    ctx.strokeStyle = y < 270 ? 'rgba(195, 112, 36, 0.28)' : 'rgba(255, 252, 245, 0.36)';
-    ctx.lineWidth = 1.1;
+    const len = 4 + Math.random() * 7, sway = (Math.random() - 0.5) * 2.5;
+    ctx.strokeStyle = y < 260 ? 'rgba(95, 102, 114, 0.24)' : 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = 0.95;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + sway, y + len); ctx.stroke();
 
-    bctx.strokeStyle = Math.random() > 0.5 ? 'rgba(235, 235, 235, 0.3)' : 'rgba(40, 40, 40, 0.25)';
-    bctx.lineWidth = 1.0;
+    bctx.strokeStyle = Math.random() > 0.5 ? 'rgba(240, 240, 240, 0.28)' : 'rgba(50, 50, 50, 0.22)';
+    bctx.lineWidth = 0.9;
     bctx.beginPath(); bctx.moveTo(x, y); bctx.lineTo(x + sway, y + len); bctx.stroke();
   }
 
@@ -459,97 +462,192 @@ function createWoodTexture(baseHex, grainHex) {
   return tex;
 }
 
-function buildRealistic3DHamster(furMaps) {
+function buildCuteChinchilla3D(furMaps) {
   const root = new THREE.Group();
-  const furMat = new THREE.MeshStandardMaterial({ map: furMaps.map, bumpMap: furMaps.bumpMap, bumpScale: 0.022, roughness: 0.86 });
-  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff9ee, bumpMap: furMaps.bumpMap, bumpScale: 0.014, roughness: 0.88 });
-  const pinkMat = new THREE.MeshStandardMaterial({ color: 0xffa6b8, roughness: 0.62 });
-  const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x0e0e10, roughness: 0.06, clearcoat: 1.0 });
-  const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-  const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.63, 28, 24), furMat);
-  bodyMesh.scale.set(1.02, 0.93, 1.24);
-  bodyMesh.position.set(0, 0.56, -0.08);
+  const silverFurMat = new THREE.MeshStandardMaterial({
+    map: furMaps.map,
+    bumpMap: furMaps.bumpMap,
+    bumpScale: 0.018,
+    roughness: 0.88
+  });
+  const whiteFluffMat = new THREE.MeshStandardMaterial({
+    color: 0xfafcff,
+    bumpMap: furMaps.bumpMap,
+    bumpScale: 0.012,
+    roughness: 0.9
+  });
+  const earBackMat = new THREE.MeshStandardMaterial({
+    color: 0x8c929d,
+    roughness: 0.85
+  });
+  const pinkMat = new THREE.MeshStandardMaterial({
+    color: 0xffb3c6,
+    roughness: 0.55
+  });
+  const blushMat = new THREE.MeshBasicMaterial({
+    color: 0xff8fa3,
+    transparent: true,
+    opacity: 0.0
+  });
+  const eyeMat = new THREE.MeshPhysicalMaterial({
+    color: 0x090a0f,
+    roughness: 0.04,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04
+  });
+  const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const whiskerMat = new THREE.MeshBasicMaterial({ color: 0xf8f9fa });
+
+  // 1. ころんと丸いもふもふの体
+  const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.62, 32, 26), silverFurMat);
+  bodyMesh.scale.set(1.06, 0.96, 1.15);
+  bodyMesh.position.set(0, 0.54, -0.10);
   root.add(bodyMesh);
 
-  const bellyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.53, 20, 18), creamMat);
-  bellyMesh.scale.set(0.94, 0.82, 1.12);
-  bellyMesh.position.set(0, 0.43, 0.02);
+  // ふわふわの白いお腹
+  const bellyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.52, 24, 20), whiteFluffMat);
+  bellyMesh.scale.set(0.96, 0.85, 1.05);
+  bellyMesh.position.set(0, 0.42, 0.04);
   root.add(bellyMesh);
 
+  // 2. 大きめで愛らしい頭部グループ
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.72, 0.56);
+  headGroup.position.set(0, 0.78, 0.46);
   root.add(headGroup);
 
-  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.47, 26, 22), furMat);
-  headMesh.scale.set(1.09, 0.96, 1.02);
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.52, 32, 26), silverFurMat);
+  headMesh.scale.set(1.12, 0.98, 1.02);
   headGroup.add(headMesh);
 
-  const cheekGeo = new THREE.SphereGeometry(0.25, 18, 16);
-  const cheekL = new THREE.Mesh(cheekGeo, creamMat);
-  cheekL.scale.set(1.18, 0.94, 0.98); cheekL.position.set(-0.31, -0.1, 0.22);
-  const cheekR = new THREE.Mesh(cheekGeo, creamMat);
-  cheekR.scale.set(1.18, 0.94, 0.98); cheekR.position.set(0.31, -0.1, 0.22);
+  // ぷっくりした白いほっぺ（チンチラらしい丸い口元）
+  const cheekGeo = new THREE.SphereGeometry(0.25, 20, 18);
+  const cheekL = new THREE.Mesh(cheekGeo, whiteFluffMat);
+  cheekL.scale.set(1.22, 0.96, 1.04);
+  cheekL.position.set(-0.26, -0.11, 0.30);
+
+  const cheekR = new THREE.Mesh(cheekGeo, whiteFluffMat);
+  cheekR.scale.set(1.22, 0.96, 1.04);
+  cheekR.position.set(0.26, -0.11, 0.30);
   headGroup.add(cheekL, cheekR);
 
-  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 14), creamMat);
-  muzzle.scale.set(1.16, 0.86, 1.02); muzzle.position.set(0, -0.12, 0.37);
+  // なでた時にふわっと赤くなるほっぺチーク
+  const blushGeo = new THREE.SphereGeometry(0.11, 14, 14);
+  const blushL = new THREE.Mesh(blushGeo, blushMat);
+  blushL.scale.set(1.3, 0.7, 0.5);
+  blushL.position.set(-0.34, -0.05, 0.43);
+  const blushR = new THREE.Mesh(blushGeo, blushMat);
+  blushR.scale.set(1.3, 0.7, 0.5);
+  blushR.position.set(0.34, -0.05, 0.43);
+  headGroup.add(blushL, blushR);
+
+  // ちょこんとした白いお鼻まわり＆ピンクのお鼻
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.19, 18, 16), whiteFluffMat);
+  muzzle.scale.set(1.18, 0.88, 1.05);
+  muzzle.position.set(0, -0.11, 0.43);
   headGroup.add(muzzle);
 
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 12), pinkMat);
-  nose.scale.set(1.22, 0.85, 0.9); nose.position.set(0, -0.05, 0.53);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 14), pinkMat);
+  nose.scale.set(1.25, 0.82, 0.85);
+  nose.position.set(0, -0.05, 0.59);
   headGroup.add(nose);
 
-  const eyeGeo = new THREE.SphereGeometry(0.092, 16, 16);
-  const eyeL = new THREE.Mesh(eyeGeo, eyeMat); eyeL.position.set(-0.22, 0.08, 0.38);
-  const eyeR = new THREE.Mesh(eyeGeo, eyeMat); eyeR.position.set(0.22, 0.08, 0.38);
+  // 3. くりっと大きな黒い瞳（ダブルハイライトでキラキラに）
+  const eyeGeo = new THREE.SphereGeometry(0.112, 20, 20);
+  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+  eyeL.position.set(-0.23, 0.08, 0.43);
+  const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+  eyeR.position.set(0.23, 0.08, 0.43);
   headGroup.add(eyeL, eyeR);
 
-  const hlGeoBig = new THREE.SphereGeometry(0.028, 8, 8);
-  const hlL1 = new THREE.Mesh(hlGeoBig, eyeHighlightMat); hlL1.position.set(-0.20, 0.11, 0.455);
-  const hlR1 = new THREE.Mesh(hlGeoBig, eyeHighlightMat); hlR1.position.set(0.24, 0.11, 0.455);
-  headGroup.add(hlL1, hlR1);
+  // メインの大きな白い光＋サブの小さな光
+  const hlBigGeo = new THREE.SphereGeometry(0.036, 10, 10);
+  const hlSmallGeo = new THREE.SphereGeometry(0.018, 8, 8);
 
-  const earOuterGeo = new THREE.CylinderGeometry(0.145, 0.145, 0.052, 18);
-  const earInnerGeo = new THREE.CylinderGeometry(0.098, 0.098, 0.058, 16);
+  const hlL1 = new THREE.Mesh(hlBigGeo, eyeHighlightMat);
+  hlL1.position.set(-0.205, 0.115, 0.525);
+  const hlL2 = new THREE.Mesh(hlSmallGeo, eyeHighlightMat);
+  hlL2.position.set(-0.25, 0.055, 0.522);
+
+  const hlR1 = new THREE.Mesh(hlBigGeo, eyeHighlightMat);
+  hlR1.position.set(0.255, 0.115, 0.525);
+  const hlR2 = new THREE.Mesh(hlSmallGeo, eyeHighlightMat);
+  hlR2.position.set(0.21, 0.055, 0.522);
+  headGroup.add(hlL1, hlL2, hlR1, hlR2);
+
+  // 4. チンチラらしい大きくて丸い立ち耳
+  const earOuterGeo = new THREE.SphereGeometry(0.21, 20, 18);
+  earOuterGeo.scale(0.88, 1.18, 0.34);
+  const earInnerGeo = new THREE.SphereGeometry(0.15, 16, 14);
+  earInnerGeo.scale(0.82, 1.12, 0.36);
 
   const earL = new THREE.Group();
-  const earLOut = new THREE.Mesh(earOuterGeo, furMat); earLOut.rotation.x = Math.PI / 2;
-  const earLIn = new THREE.Mesh(earInnerGeo, pinkMat); earLIn.rotation.x = Math.PI / 2; earLIn.position.z = 0.008;
-  earL.add(earLOut, earLIn); earL.position.set(-0.31, 0.38, -0.02); earL.rotation.set(-0.2, -0.25, 0.35);
-  headGroup.add(earL);
+  const earLOut = new THREE.Mesh(earOuterGeo, earBackMat);
+  const earLIn = new THREE.Mesh(earInnerGeo, pinkMat);
+  earLIn.position.z = 0.015;
+  earL.add(earLOut, earLIn);
+  earL.position.set(-0.34, 0.44, 0.02);
+  earL.rotation.set(-0.12, -0.22, 0.38);
 
   const earR = new THREE.Group();
-  const earROut = new THREE.Mesh(earOuterGeo, furMat); earROut.rotation.x = Math.PI / 2;
-  const earRIn = new THREE.Mesh(earInnerGeo, pinkMat); earRIn.rotation.x = Math.PI / 2; earRIn.position.z = 0.008;
-  earR.add(earROut, earRIn); earR.position.set(0.31, 0.38, -0.02); earR.rotation.set(-0.2, 0.25, -0.35);
-  headGroup.add(earR);
+  const earROut = new THREE.Mesh(earOuterGeo, earBackMat);
+  const earRIn = new THREE.Mesh(earInnerGeo, pinkMat);
+  earRIn.position.z = 0.015;
+  earR.add(earROut, earRIn);
+  earR.position.set(0.34, 0.44, 0.02);
+  earR.rotation.set(-0.12, 0.22, -0.38);
+  headGroup.add(earL, earR);
 
-  const accessoryGroup = new THREE.Group();
-  accessoryGroup.position.set(0, 0.46, 0.05);
-  headGroup.add(accessoryGroup);
+  // 5. チャームポイントの長いおひげ（左右3本ずつ）
+  const whiskerGeo = new THREE.CylinderGeometry(0.005, 0.002, 0.48, 6);
+  whiskerGeo.rotateZ(Math.PI / 2);
+  [-1, 1].forEach(side => {
+    [-0.08, -0.12, -0.16].forEach((wy, idx) => {
+      const wMesh = new THREE.Mesh(whiskerGeo, whiskerMat);
+      wMesh.position.set(side * 0.34, wy, 0.47 - idx * 0.02);
+      wMesh.rotation.y = side * (-0.25 + idx * 0.12);
+      wMesh.rotation.z = side * (0.08 - idx * 0.10);
+      headGroup.add(wMesh);
+    });
+  });
 
-  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 12), creamMat);
-  tail.position.set(0, 0.42, -0.83);
-  root.add(tail);
+  // 6. ふわふわの大きなしっぽ（チンチラの特徴）
+  const tailGroup = new THREE.Group();
+  tailGroup.position.set(0, 0.42, -0.72);
+  const tailMain = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), silverFurMat);
+  tailMain.scale.set(0.85, 1.15, 1.45);
+  const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), whiteFluffMat);
+  tailTip.position.set(0, 0.12, -0.24);
+  tailGroup.add(tailMain, tailTip);
+  root.add(tailGroup);
 
-  const pawGeo = new THREE.SphereGeometry(0.12, 14, 12);
-  pawGeo.scale(0.95, 0.65, 1.35);
-  const pawFL = new THREE.Mesh(pawGeo, pinkMat); pawFL.position.set(-0.28, 0.12, 0.36);
-  const pawFR = new THREE.Mesh(pawGeo, pinkMat); pawFR.position.set(0.28, 0.12, 0.36);
-  const pawBL = new THREE.Mesh(pawGeo, pinkMat); pawBL.position.set(-0.32, 0.12, -0.42);
-  const pawBR = new THREE.Mesh(pawGeo, pinkMat); pawBR.position.set(0.32, 0.12, -0.42);
+  // 7. ちょこんとした可愛い手足
+  const pawGeo = new THREE.SphereGeometry(0.115, 16, 14);
+  pawGeo.scale(0.95, 0.72, 1.25);
+  const pawFL = new THREE.Mesh(pawGeo, pinkMat); pawFL.position.set(-0.26, 0.11, 0.34);
+  const pawFR = new THREE.Mesh(pawGeo, pinkMat); pawFR.position.set(0.26, 0.11, 0.34);
+  const pawBL = new THREE.Mesh(pawGeo, pinkMat); pawBL.position.set(-0.30, 0.11, -0.40);
+  const pawBR = new THREE.Mesh(pawGeo, pinkMat); pawBR.position.set(0.30, 0.11, -0.40);
   root.add(pawFL, pawFR, pawBL, pawBR);
 
-  const foodProp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), new THREE.MeshStandardMaterial({ color: 0x343a40 }));
-  foodProp.scale.set(0.7, 1.3, 0.6); foodProp.position.set(0, 0.36, 0.66); foodProp.visible = false;
+  // おやつ＆ハート演出
+  const foodProp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), new THREE.MeshStandardMaterial({ color: 0xf4a261 }));
+  foodProp.scale.set(0.85, 1.15, 0.7);
+  foodProp.position.set(0, 0.38, 0.64);
+  foodProp.visible = false;
   root.add(foodProp);
 
-  const heartProp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff6b81 }));
-  heartProp.scale.set(1.2, 1.0, 0.5); heartProp.position.set(0, 1.48, 0.45); heartProp.visible = false;
+  const heartProp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), new THREE.MeshBasicMaterial({ color: 0xff5d8f }));
+  heartProp.scale.set(1.25, 1.0, 0.5);
+  heartProp.position.set(0, 1.56, 0.42);
+  heartProp.visible = false;
   root.add(heartProp);
 
-  return { root, bodyMesh, headGroup, cheekL, cheekR, eyeL, eyeR, earL, earR, pawFL, pawFR, pawBL, pawBR, foodProp, heartProp, accessoryGroup };
+  return {
+    root, bodyMesh, headGroup, cheekL, cheekR, blushMat,
+    eyeL, eyeR, earL, earR, tailGroup,
+    pawFL, pawFR, pawBL, pawBR, foodProp, heartProp
+  };
 }
 
 function buildWoodenRoomScene(scene, isFullRoom) {
@@ -638,9 +736,9 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(getCurrentSeasonInfo().lightColor);
 
-      const camera = new THREE.PerspectiveCamera(isFullRoom ? 40 : 33, width / height, 0.1, 50);
-      if (isFullRoom) { camera.position.set(0.1, 2.75, 4.65); camera.lookAt(0, 0.65, -0.35); }
-      else { camera.position.set(0, 1.15, 2.52); camera.lookAt(0, 0.62, 0.1); }
+      const camera = new THREE.PerspectiveCamera(isFullRoom ? 38 : 31, width / height, 0.1, 50);
+      if (isFullRoom) { camera.position.set(0.05, 2.55, 4.45); camera.lookAt(0, 0.72, -0.25); }
+      else { camera.position.set(0, 1.18, 2.48); camera.lookAt(0, 0.68, 0.12); }
 
       const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setSize(width, height);
@@ -648,26 +746,26 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
       renderer.domElement.className = 'hamster-3d-canvas';
       container.appendChild(renderer.domElement);
 
-      scene.add(new THREE.HemisphereLight(0xfffaf0, 0xd4a373, 0.98));
-      const dirLight = new THREE.DirectionalLight(0xfff3d6, 0.85);
-      dirLight.position.set(3.5, 6.0, 4.5);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0xd8c3a5, 1.05));
+      const dirLight = new THREE.DirectionalLight(0xfff8eb, 0.85);
+      dirLight.position.set(3.2, 5.8, 4.5);
       scene.add(dirLight);
 
       const roomData = buildWoodenRoomScene(scene, isFullRoom);
-      const hamster = buildRealistic3DHamster(createFurMaps());
+      const hamster = buildCuteChinchilla3D(createChinchillaFurMaps());
       scene.add(hamster.root);
-      hamster.root.position.set(isFullRoom ? -0.2 : 0, 0, isFullRoom ? 0.4 : 0.15);
+      hamster.root.position.set(isFullRoom ? -0.15 : 0, 0, isFullRoom ? 0.45 : 0.15);
 
       inst = {
         container, scene, camera, renderer, hamster, roomData, isFullRoom, mood, level,
-        aiState: 'walk', aiTimer: 4.5, targetPos: new THREE.Vector3(0.3, 0, 0.6),
+        aiState: 'walk', aiTimer: 4.5, targetPos: new THREE.Vector3(0.25, 0, 0.65),
         pettedTimer: 0, eatTimer: 0, lastTime: performance.now()
       };
 
       if (isFullRoom) {
         const handlePetTouch = () => {
           inst.aiState = 'petted';
-          inst.pettedTimer = 2.8;
+          inst.pettedTimer = 3.0;
           const stateBadge = document.getElementById('pet-action-state');
           if (stateBadge) stateBadge.textContent = '💕 なでられてウットリ中';
           updateMyPetData(p => { p.love = Math.min(100, (p.love || 0) + 1); });
@@ -707,31 +805,65 @@ function updateHamster3DAnimation(inst, t, dt) {
   const h = inst.hamster;
   const stateBadge = document.getElementById('pet-action-state');
 
+  // 耳としっぽの可愛い揺れ
+  h.earL.rotation.z = 0.38 + Math.sin(t * 3.2) * 0.06;
+  h.earR.rotation.z = -0.38 - Math.sin(t * 3.2) * 0.06;
+  h.tailGroup.rotation.y = Math.sin(t * 4.0) * 0.18;
+
   if (!inst.isFullRoom) {
-    h.headGroup.rotation.y = Math.sin(t * 1.8) * 0.24;
-    h.root.position.y = Math.abs(Math.sin(t * 2.8)) * 0.04;
+    h.headGroup.rotation.y = Math.sin(t * 1.9) * 0.22;
+    h.headGroup.rotation.z = Math.sin(t * 2.4) * 0.06;
+    h.root.position.y = Math.abs(Math.sin(t * 3.0)) * 0.045;
+    h.blushMat.opacity = inst.mood === 'wink' ? 0.55 : 0.15;
     return;
   }
 
+  // なでられている時のウットリ反応
   if (inst.pettedTimer > 0) {
     inst.pettedTimer -= dt;
     h.heartProp.visible = true;
-    h.heartProp.position.y = 1.48 + Math.sin(t * 6) * 0.08;
-    h.eyeL.scale.y = 0.22; h.eyeR.scale.y = 0.22;
-    h.headGroup.rotation.z = Math.sin(t * 7) * 0.16;
-    if (inst.pettedTimer <= 0) { h.heartProp.visible = false; inst.aiState = 'walk'; inst.aiTimer = 3.5; }
+    h.heartProp.position.y = 1.56 + Math.sin(t * 6) * 0.08;
+    h.eyeL.scale.y = 0.20; h.eyeR.scale.y = 0.20;
+    h.blushMat.opacity = 0.75;
+    h.headGroup.rotation.z = Math.sin(t * 7) * 0.15;
+    if (inst.pettedTimer <= 0) {
+      h.heartProp.visible = false;
+      h.blushMat.opacity = 0.15;
+      inst.aiState = 'walk';
+      inst.aiTimer = 3.5;
+    }
+    return;
+  }
+
+  // おやつを食べている反応
+  if (inst.eatTimer > 0) {
+    inst.eatTimer -= dt;
+    if (stateBadge) stateBadge.textContent = '🌻 もぐもぐおやつタイム中！';
+    h.foodProp.visible = true;
+    h.blushMat.opacity = 0.55;
+    h.cheekL.scale.set(1.36, 1.06, 1.12);
+    h.cheekR.scale.set(1.36, 1.06, 1.12);
+    h.headGroup.rotation.x = Math.sin(t * 15) * 0.08;
+    if (inst.eatTimer <= 0) {
+      h.foodProp.visible = false;
+      h.cheekL.scale.set(1.22, 0.96, 1.04);
+      h.cheekR.scale.set(1.22, 0.96, 1.04);
+      inst.aiState = 'walk';
+    }
     return;
   }
 
   h.heartProp.visible = false;
+  h.foodProp.visible = false;
   h.eyeL.scale.y = 1.0; h.eyeR.scale.y = 1.0;
+  h.blushMat.opacity = 0.15;
 
   inst.aiTimer -= dt;
   if (inst.aiTimer <= 0) {
-    const states = ['walk', 'wheel', 'sleep'];
+    const states = ['walk', 'wheel', 'look'];
     inst.aiState = states[Math.floor(Math.random() * states.length)];
-    inst.aiTimer = inst.aiState === 'wheel' ? 7.0 : 5.0;
-    inst.targetPos.set((Math.random() - 0.5) * 2.4, 0, 0.2 + Math.random() * 1.2);
+    inst.aiTimer = inst.aiState === 'wheel' ? 7.0 : 4.5;
+    inst.targetPos.set((Math.random() - 0.5) * 2.2, 0, 0.25 + Math.random() * 1.15);
   }
 
   if (inst.aiState === 'wheel' && inst.roomData.wheelGroup) {
@@ -746,7 +878,7 @@ function updateHamster3DAnimation(inst, t, dt) {
     } else {
       if (stateBadge) stateBadge.textContent = '🎡 回し車で元気にダッシュ中！';
       h.root.rotation.y = 0;
-      inst.roomData.wheelGroup.rotation.x += dt * 4.2;
+      inst.roomData.wheelGroup.rotation.x += dt * 4.4;
       h.root.position.y = 0.22 + Math.abs(Math.sin(t * 18)) * 0.05;
     }
   } else {
@@ -757,10 +889,11 @@ function updateHamster3DAnimation(inst, t, dt) {
       h.root.position.x += (dx / dist) * dt * 0.95;
       h.root.position.z += (dz / dist) * dt * 0.95;
       h.root.rotation.y = Math.atan2(dx, dz);
-      h.root.position.y = Math.abs(Math.sin(t * 12)) * 0.03;
+      h.root.position.y = Math.abs(Math.sin(t * 12)) * 0.035;
     } else {
       h.root.position.y = 0;
-      h.headGroup.rotation.y = Math.sin(t * 2.2) * 0.42;
+      h.headGroup.rotation.y = Math.sin(t * 2.2) * 0.38;
+      h.headGroup.rotation.z = Math.sin(t * 1.7) * 0.08;
     }
   }
 }
@@ -1200,7 +1333,7 @@ function initPetSystem() {
         });
         triggerTempPetMood('eating', 4200);
         updatePetDisplay();
-        alert(`ハムスターに${foodName}をあげました！喜んで食べています！`);
+        alert(`もふもふちゃんに${foodName}をあげました！喜んで食べています！`);
       } else {
         alert('コインが足りません！計算をしてコインを集めましょう。');
       }
@@ -1261,6 +1394,9 @@ function appendChatBubble(text, sender) {
   return bubble;
 }
 
+/* ===================================================
+   脳トレ計算システム（難易度ごとの差を明確化）
+=================================================== */
 function initCalcSystem() {
   const menu = document.getElementById('calc-menu');
   const game = document.getElementById('calc-game');
@@ -1309,18 +1445,83 @@ function initCalcSystem() {
   });
 }
 
+function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
 function generateQuestion() {
   let a = 1, b = 1, ans = 2;
-  const op = calcState.selectedOp, diff = calcState.selectedDiff;
-  let maxNum = diff === 'mid' ? 25 : (diff === 'hard' ? 60 : 9);
-  if (op === '+') { a = Math.floor(Math.random() * maxNum) + 1; b = Math.floor(Math.random() * maxNum) + 1; ans = a + b; }
-  else if (op === '-') { a = Math.floor(Math.random() * maxNum) + 5; b = Math.floor(Math.random() * a) + 1; ans = a - b; }
-  else if (op === '*') { const mMax = diff === 'easy' ? 9 : (diff === 'mid' ? 12 : 15); a = Math.floor(Math.random() * mMax) + 1; b = Math.floor(Math.random() * 9) + 1; ans = a * b; }
-  else if (op === '/') { const dMax = diff === 'easy' ? 9 : (diff === 'mid' ? 12 : 15); ans = Math.floor(Math.random() * dMax) + 1; b = Math.floor(Math.random() * 8) + 2; a = ans * b; }
+  const op = calcState.selectedOp;
+  const diff = calcState.selectedDiff; // 'easy' | 'mid' | 'hard'
+
+  if (op === '+') {
+    if (diff === 'easy') {
+      // かんたん：1桁どうし（1〜9 + 1〜9）
+      a = randInt(1, 9);
+      b = randInt(1, 9);
+    } else if (diff === 'mid') {
+      // ふつう：2桁どうしの繰り上がりあり（15〜58 + 16〜49）
+      a = randInt(15, 58);
+      b = randInt(16, 49);
+    } else {
+      // むずかしい：3桁＋2〜3桁のしっかり計算（115〜380 + 48〜265）
+      a = randInt(115, 380);
+      b = randInt(48, 265);
+    }
+    ans = a + b;
+  } else if (op === '-') {
+    if (diff === 'easy') {
+      // かんたん：1桁〜18までのやさしい引き算
+      a = randInt(4, 15);
+      b = randInt(1, Math.min(9, a - 1));
+    } else if (diff === 'mid') {
+      // ふつう：2桁どうしの繰り下がり引き算（42〜95 - 14〜39）
+      a = randInt(42, 95);
+      b = randInt(14, 39);
+    } else {
+      // むずかしい：3桁の引き算（210〜540 - 65〜198）
+      a = randInt(210, 540);
+      b = randInt(65, 198);
+    }
+    ans = a - b;
+  } else if (op === '*') {
+    if (diff === 'easy') {
+      // かんたん：九九の範囲（2〜9 × 2〜9）
+      a = randInt(2, 9);
+      b = randInt(2, 9);
+    } else if (diff === 'mid') {
+      // ふつう：2桁 × 1桁（12〜24 × 3〜8）
+      a = randInt(12, 24);
+      b = randInt(3, 8);
+    } else {
+      // むずかしい：2桁 × 2桁（12〜28 × 11〜19）
+      a = randInt(12, 28);
+      b = randInt(11, 19);
+    }
+    ans = a * b;
+  } else if (op === '/') {
+    if (diff === 'easy') {
+      // かんたん：九九の逆（答え2〜9 ÷ 2〜9）
+      ans = randInt(2, 9);
+      b = randInt(2, 9);
+      a = ans * b;
+    } else if (diff === 'mid') {
+      // ふつう：2桁÷1桁で答えが2桁（答え11〜19 ÷ 3〜8）
+      ans = randInt(11, 19);
+      b = randInt(3, 8);
+      a = ans * b;
+    } else {
+      // むずかしい：3桁÷2桁（答え12〜24 ÷ 11〜16）
+      ans = randInt(12, 24);
+      b = randInt(11, 16);
+      a = ans * b;
+    }
+  }
 
   calcState.currentQuestion = { a, b, ans };
   const opSym = { '+': '＋', '-': '－', '*': '×', '/': '÷' }[op];
-  document.getElementById('calc-progress-text').textContent = `第 ${calcState.questionIndex + 1} / 10 問`;
+  const diffLabelMap = { easy: 'かんたん', mid: 'ふつう', hard: 'むずかしい' };
+  document.getElementById('calc-progress-text').textContent = `【${diffLabelMap[diff] || 'かんたん'}】 第 ${calcState.questionIndex + 1} / 10 問`;
   document.getElementById('question-text').textContent = `${a} ${opSym} ${b} = ?`;
   document.getElementById('user-answer').textContent = '';
 }
@@ -1331,7 +1532,7 @@ function checkAnswer() {
   if (userValStr === '') return;
   calcState.isChecking = true;
   const isCorrect = (parseInt(userValStr, 10) === calcState.currentQuestion.ans);
-  const reward = calcState.selectedDiff === 'mid' ? 2 : (calcState.selectedDiff === 'hard' ? 3 : 1);
+  const reward = calcState.selectedDiff === 'mid' ? 2 : (calcState.selectedDiff === 'hard' ? 4 : 1);
   const feedbackEl = document.getElementById('calc-feedback');
   if (feedbackEl) {
     feedbackEl.classList.remove('hidden', 'correct', 'wrong');
