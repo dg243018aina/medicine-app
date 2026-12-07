@@ -1,4 +1,4 @@
-const GROQ_API_KEY = ""; // ← 必要に応じてGroqのAPIキーを入力
+const GROQ_API_KEY = "";
 
 const SHARED_STORAGE_KEY = 'brain_med_app_data';
 const BOUND_PATIENT_ID_KEY = 'patient_app_locked_id_v1';
@@ -31,9 +31,6 @@ const fallbackSharedData = {
   ]
 };
 
-/* ===================================================
-   日本の祝日判定
-=================================================== */
 function getNthMonday(year, month1to12, nth) {
   const firstDayOfWeek = new Date(year, month1to12 - 1, 1).getDay();
   const offset = (1 - firstDayOfWeek + 7) % 7;
@@ -71,10 +68,8 @@ function getBaseHolidayName(year, month, day) {
 function getJapaneseHolidayName(year, month, day) {
   const base = getBaseHolidayName(year, month, day);
   if (base) return base;
-
   const dateObj = new Date(year, month - 1, day);
   const dow = dateObj.getDay();
-
   if (dow !== 0) {
     let prev = new Date(year, month - 1, day - 1);
     while (true) {
@@ -84,7 +79,6 @@ function getJapaneseHolidayName(year, month, day) {
       prev.setDate(prev.getDate() - 1);
     }
   }
-
   const yesterday = new Date(year, month - 1, day - 1);
   const tomorrow = new Date(year, month - 1, day + 1);
   if (
@@ -93,7 +87,6 @@ function getJapaneseHolidayName(year, month, day) {
   ) {
     return '国民の休日';
   }
-
   return null;
 }
 
@@ -111,18 +104,14 @@ function loadSharedMedData() {
         return parsed;
       }
     }
-  } catch (e) {
-    console.warn('共有データ読み込みエラー:', e);
-  }
+  } catch (e) {}
   return JSON.parse(JSON.stringify(fallbackSharedData));
 }
 
 function saveSharedMedData(shared) {
   try {
     localStorage.setItem(SHARED_STORAGE_KEY, JSON.stringify(shared));
-  } catch (e) {
-    console.warn('共有データ保存エラー:', e);
-  }
+  } catch (e) {}
 }
 
 function saveImportedPatient(patientObj) {
@@ -145,15 +134,11 @@ function extractSyncCode(rawText) {
   const trimmed = String(rawText || '').trim();
   if (!trimmed) return null;
   if (trimmed.startsWith('MED:')) return trimmed;
-
   try {
     const urlObj = new URL(trimmed);
     const syncParam = urlObj.searchParams.get('sync');
-    if (syncParam && syncParam.startsWith('MED:')) {
-      return syncParam;
-    }
+    if (syncParam && syncParam.startsWith('MED:')) return syncParam;
   } catch (e) {}
-
   const match = trimmed.match(/MED:[A-Za-z0-9+/=]+/);
   return match ? match[0] : null;
 }
@@ -161,15 +146,11 @@ function extractSyncCode(rawText) {
 function decodePatientSyncCode(rawText) {
   const syncCode = extractSyncCode(rawText);
   if (!syncCode) throw new Error('Invalid sync code');
-
   const raw = syncCode.slice(4);
   const binStr = atob(raw);
   const bytes = new Uint8Array(binStr.length);
-  for (let i = 0; i < binStr.length; i++) {
-    bytes[i] = binStr.charCodeAt(i);
-  }
-  const jsonStr = new TextDecoder().decode(bytes);
-  return JSON.parse(jsonStr);
+  for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+  return JSON.parse(new TextDecoder().decode(bytes));
 }
 
 function encodePatientLogCode(patient, petLogs) {
@@ -177,12 +158,7 @@ function encodePatientLogCode(patient, petLogs) {
   const recentKeys = Object.keys(mergedLogs).sort().slice(-30);
   const compactLogs = {};
   recentKeys.forEach(k => { compactLogs[k] = mergedLogs[k]; });
-
-  const payload = {
-    id: patient.id,
-    name: patient.name,
-    intakeLogs: compactLogs
-  };
+  const payload = { id: patient.id, name: patient.name, intakeLogs: compactLogs };
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
   let binStr = '';
   bytes.forEach(b => { binStr += String.fromCharCode(b); });
@@ -204,24 +180,14 @@ function lockPatientId(patientId) {
 }
 
 function createDefaultPetData() {
-  return {
-    coins: 11,
-    love: 0,
-    exp: 0,
-    level: 1,
-    medTakenDate: "",
-    intakeLogs: {},
-    events: {}
-  };
+  return { coins: 11, love: 0, exp: 0, level: 1, medTakenDate: "", intakeLogs: {}, events: {} };
 }
 
 function loadAllPetProfiles() {
   try {
     const raw = localStorage.getItem(PET_PROFILES_KEY);
     return raw ? JSON.parse(raw) : {};
-  } catch (e) {
-    return {};
-  }
+  } catch (e) { return {}; }
 }
 
 function saveAllPetProfiles(profiles) {
@@ -239,20 +205,13 @@ function getMyPatientBundle() {
     profiles[key] = createDefaultPetData();
     saveAllPetProfiles(profiles);
   }
-  if (!profiles[key].intakeLogs) {
-    profiles[key].intakeLogs = {};
-  }
-
-  return {
-    patient,
-    pet: profiles[key]
-  };
+  if (!profiles[key].intakeLogs) profiles[key].intakeLogs = {};
+  return { patient, pet: profiles[key] };
 }
 
 function updateMyPetData(updaterFn) {
   const bundle = getMyPatientBundle();
   if (!bundle) return;
-
   const profiles = loadAllPetProfiles();
   const key = String(bundle.patient.id);
   if (!profiles[key]) profiles[key] = createDefaultPetData();
@@ -261,9 +220,6 @@ function updateMyPetData(updaterFn) {
   saveAllPetProfiles(profiles);
 }
 
-/* ===================================================
-   食事時間と薬の食前/食後からアラーム時刻を計算
-=================================================== */
 const TIME_SLOTS = ['朝', '昼', '夕'];
 
 function timeToMinutes(hhmm) {
@@ -286,19 +242,13 @@ function getSlotAlarmInfo(patient, slot) {
   const baseMealTime = mealEntry ? mealEntry.time : (slot === '朝' ? '07:00' : slot === '昼' ? '12:00' : '19:00');
 
   const slotMeds = [];
-  let hasPreMeal = false;
-  let hasPostMeal = false;
-  let hasBetweenMeal = false;
+  let hasPreMeal = false, hasPostMeal = false, hasBetweenMeal = false;
 
   (patient.meds || []).forEach(med => {
     const timings = Array.isArray(med.timing) ? med.timing : [];
     const matched = timings.find(t => String(t).includes(slot));
     if (matched) {
-      slotMeds.push({
-        name: med.name,
-        dosage: med.dosage || '',
-        detail: matched
-      });
+      slotMeds.push({ name: med.name, dosage: med.dosage || '', detail: matched });
       if (matched.includes('食前') || matched.includes('起床')) hasPreMeal = true;
       else if (matched.includes('食後')) hasPostMeal = true;
       else if (matched.includes('食間')) hasBetweenMeal = true;
@@ -309,33 +259,16 @@ function getSlotAlarmInfo(patient, slot) {
   let alarmMins = baseMins;
   let timingNote = `${labelMap[slot]}（${baseMealTime}）`;
 
-  if (hasPreMeal) {
-    alarmMins = baseMins - 30;
-    timingNote = `${labelMap[slot]}の30分前（食前）`;
-  } else if (hasPostMeal) {
-    alarmMins = baseMins + 30;
-    timingNote = `${labelMap[slot]}の30分後（食後）`;
-  } else if (hasBetweenMeal) {
-    alarmMins = baseMins + 120;
-    timingNote = `${labelMap[slot]}の2時間後（食間）`;
-  }
+  if (hasPreMeal) { alarmMins = baseMins - 30; timingNote = `${labelMap[slot]}の30分前（食前）`; }
+  else if (hasPostMeal) { alarmMins = baseMins + 30; timingNote = `${labelMap[slot]}の30分後（食後）`; }
+  else if (hasBetweenMeal) { alarmMins = baseMins + 120; timingNote = `${labelMap[slot]}の2時間後（食間）`; }
 
-  return {
-    slot,
-    hasMeds: slotMeds.length > 0,
-    meds: slotMeds,
-    baseMealTime,
-    alarmTime: minutesToTime(alarmMins),
-    alarmMins,
-    timingNote
-  };
+  return { slot, hasMeds: slotMeds.length > 0, meds: slotMeds, baseMealTime, alarmTime: minutesToTime(alarmMins), alarmMins, timingNote };
 }
 
 function getSlotStatusForDate(bundle, dateStr, slot) {
   if (!bundle) return 'none';
-  const petStatus = bundle.pet.intakeLogs?.[dateStr]?.[slot];
-  const sharedStatus = bundle.patient.intakeLogs?.[dateStr]?.[slot];
-  return petStatus || sharedStatus || 'none';
+  return bundle.pet.intakeLogs?.[dateStr]?.[slot] || bundle.patient.intakeLogs?.[dateStr]?.[slot] || 'none';
 }
 
 function recordSlotIntakeStatus(slot, status, dateStr = getTodayStr()) {
@@ -346,10 +279,7 @@ function recordSlotIntakeStatus(slot, status, dateStr = getTodayStr()) {
     if (!p.intakeLogs) p.intakeLogs = {};
     if (!p.intakeLogs[dateStr]) p.intakeLogs[dateStr] = {};
     p.intakeLogs[dateStr][slot] = status;
-
-    if (status === 'taken') {
-      p.medTakenDate = dateStr;
-    }
+    if (status === 'taken') p.medTakenDate = dateStr;
   });
 
   const shared = loadSharedMedData();
@@ -361,18 +291,12 @@ function recordSlotIntakeStatus(slot, status, dateStr = getTodayStr()) {
     saveSharedMedData(shared);
   }
 
-  if (status === 'taken') {
-    delete snoozeReminders[`${dateStr}_${slot}`];
-  }
-
+  if (status === 'taken') delete snoozeReminders[`${dateStr}_${slot}`];
   renderMedStampCard();
   updatePetDisplay();
   updateHomeCalendarAndPet();
 }
 
-/* ===================================================
-   アラーム音（Web Audio API）＆ 自動チェック・10分おきリマインド
-=================================================== */
 let activeAlarmContext = null;
 let snoozeReminders = {};
 let alarmIntervalId = null;
@@ -383,8 +307,7 @@ function playGentleChimeOnce() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((freq, i) => {
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -398,9 +321,7 @@ function playGentleChimeOnce() {
       osc.start(startTime);
       osc.stop(startTime + 0.48);
     });
-  } catch (e) {
-    console.warn('音声再生エラー:', e);
-  }
+  } catch (e) {}
 }
 
 function startAlarmSoundLoop() {
@@ -410,42 +331,25 @@ function startAlarmSoundLoop() {
 }
 
 function stopAlarmSoundLoop() {
-  if (alarmSoundIntervalId) {
-    clearInterval(alarmSoundIntervalId);
-    alarmSoundIntervalId = null;
-  }
+  if (alarmSoundIntervalId) { clearInterval(alarmSoundIntervalId); alarmSoundIntervalId = null; }
 }
 
 function openMedicationAlarmModal(slotInfo) {
   const modal = document.getElementById('alarm-modal');
+  if (!modal) return;
+  activeAlarmContext = { dateStr: getTodayStr(), slot: slotInfo.slot };
   const badgeEl = document.getElementById('alarm-slot-badge');
   const titleEl = document.getElementById('alarm-title');
   const infoEl = document.getElementById('alarm-medicine-info');
-  if (!modal) return;
-
-  const todayStr = getTodayStr();
-  activeAlarmContext = {
-    dateStr: todayStr,
-    slot: slotInfo.slot
-  };
-
-  if (badgeEl) {
-    badgeEl.textContent = `${slotInfo.slot}のお薬（${slotInfo.alarmTime}）`;
-  }
-  if (titleEl) {
-    titleEl.textContent = `${slotInfo.slot}のお薬の時間です！`;
-  }
+  if (badgeEl) badgeEl.textContent = `${slotInfo.slot}のお薬（${slotInfo.alarmTime}）`;
+  if (titleEl) titleEl.textContent = `${slotInfo.slot}のお薬の時間です！`;
   if (infoEl) {
     if (slotInfo.meds && slotInfo.meds.length > 0) {
-      const medLines = slotInfo.meds
-        .map(m => `・${m.name}（${m.dosage}）`)
-        .join('<br>');
-      infoEl.innerHTML = `<div style="font-size:0.88rem; color:#495057; margin-bottom:4px;">${slotInfo.timingNote}</div>${medLines}`;
+      infoEl.innerHTML = `<div style="font-size:0.88rem; color:#495057; margin-bottom:4px;">${slotInfo.timingNote}</div>` + slotInfo.meds.map(m => `・${m.name}（${m.dosage}）`).join('<br>');
     } else {
       infoEl.textContent = '処方薬の服薬時間です。お水と一緒に飲みましょう。';
     }
   }
-
   modal.classList.remove('hidden');
   startAlarmSoundLoop();
 }
@@ -453,7 +357,6 @@ function openMedicationAlarmModal(slotInfo) {
 function checkScheduledAlarms() {
   const bundle = getMyPatientBundle();
   if (!bundle) return;
-
   const modal = document.getElementById('alarm-modal');
   if (modal && !modal.classList.contains('hidden')) return;
 
@@ -465,22 +368,15 @@ function checkScheduledAlarms() {
   for (const slot of TIME_SLOTS) {
     const slotInfo = getSlotAlarmInfo(bundle.patient, slot);
     if (!slotInfo.hasMeds) continue;
-
     const status = getSlotStatusForDate(bundle, todayStr, slot);
     if (status === 'taken') continue;
 
     const key = `${todayStr}_${slot}`;
     const snoozeTargetMs = snoozeReminders[key];
-
     if (snoozeTargetMs) {
-      if (nowMs >= snoozeTargetMs) {
-        delete snoozeReminders[key];
-        openMedicationAlarmModal(slotInfo);
-        return;
-      }
+      if (nowMs >= snoozeTargetMs) { delete snoozeReminders[key]; openMedicationAlarmModal(slotInfo); return; }
       continue;
     }
-
     if (status === 'none' && nowMins >= slotInfo.alarmMins && nowMins <= slotInfo.alarmMins + 180) {
       openMedicationAlarmModal(slotInfo);
       return;
@@ -495,36 +391,26 @@ function startAlarmWatcher() {
 }
 
 /* ===================================================
-   3Dリアルハムスター ＆ 木のお部屋エンジン（「わたしの小さなハムスター」）
+   3Dハムスター ＆ 木のお部屋（安全フォールバック付き）
 =================================================== */
 const hamster3DInstances = {};
 
 function getCurrentSeasonInfo() {
   const month = new Date().getMonth() + 1;
-  if (month >= 3 && month <= 5) {
-    return { key: 'spring', name: '春', lightColor: 0xfff3f6, accentColor: 0xffb7c5 };
-  }
-  if (month >= 6 && month <= 8) {
-    return { key: 'summer', name: '夏', lightColor: 0xf1fff6, accentColor: 0x51cf66 };
-  }
-  if (month >= 9 && month <= 11) {
-    return { key: 'autumn', name: '秋', lightColor: 0xfff3e0, accentColor: 0xe8590c };
-  }
-  return { key: 'winter', name: '冬', lightColor: 0xedf6ff, accentColor: 0xa5d8ff };
+  if (month >= 3 && month <= 5) return { key: 'spring', name: '春', lightColor: 0xfff3f6 };
+  if (month >= 6 && month <= 8) return { key: 'summer', name: '夏', lightColor: 0xf1fff6 };
+  if (month >= 9 && month <= 11) return { key: 'autumn', name: '秋', lightColor: 0xfff3e0 };
+  return { key: 'winter', name: '冬', lightColor: 0xedf6ff };
 }
 
 function createFurMaps() {
   const colorCanvas = document.createElement('canvas');
-  colorCanvas.width = 512;
-  colorCanvas.height = 512;
+  colorCanvas.width = 512; colorCanvas.height = 512;
   const ctx = colorCanvas.getContext('2d');
-
   const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = 512;
-  bumpCanvas.height = 512;
+  bumpCanvas.width = 512; bumpCanvas.height = 512;
   const bctx = bumpCanvas.getContext('2d');
 
-  // ゴールデン＆クリーム系の柔らかいベースグラデーション
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
   grad.addColorStop(0, '#dc8b3e');
   grad.addColorStop(0.52, '#edae66');
@@ -536,708 +422,284 @@ function createFurMaps() {
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, 512, 512);
 
-  // ふわふわの繊細な毛並みストローク（カラー＋立体バンプマップ同時描画）
-  for (let i = 0; i < 11000; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const len = 5 + Math.random() * 9;
-    const sway = (Math.random() - 0.5) * 3;
-
-    ctx.strokeStyle = y < 270
-      ? (Math.random() > 0.48 ? 'rgba(195, 112, 36, 0.28)' : 'rgba(255, 224, 178, 0.32)')
-      : 'rgba(255, 252, 245, 0.36)';
+  for (let i = 0; i < 9000; i++) {
+    const x = Math.random() * 512, y = Math.random() * 512;
+    const len = 5 + Math.random() * 8, sway = (Math.random() - 0.5) * 3;
+    ctx.strokeStyle = y < 270 ? 'rgba(195, 112, 36, 0.28)' : 'rgba(255, 252, 245, 0.36)';
     ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + sway, y + len);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + sway, y + len); ctx.stroke();
 
-    bctx.strokeStyle = Math.random() > 0.5 ? 'rgba(235, 235, 235, 0.32)' : 'rgba(40, 40, 40, 0.25)';
+    bctx.strokeStyle = Math.random() > 0.5 ? 'rgba(235, 235, 235, 0.3)' : 'rgba(40, 40, 40, 0.25)';
     bctx.lineWidth = 1.0;
-    bctx.beginPath();
-    bctx.moveTo(x, y);
-    bctx.lineTo(x + sway, y + len);
-    bctx.stroke();
+    bctx.beginPath(); bctx.moveTo(x, y); bctx.lineTo(x + sway, y + len); bctx.stroke();
   }
 
   const map = new THREE.CanvasTexture(colorCanvas);
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-
   return { map, bumpMap };
 }
 
 function createWoodTexture(baseHex, grainHex) {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 256; canvas.height = 256;
   const ctx = canvas.getContext('2d');
-
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 256, 256);
-
   ctx.strokeStyle = grainHex;
-  for (let i = 0; i < 65; i++) {
+  for (let i = 0; i < 60; i++) {
     ctx.lineWidth = 1 + Math.random() * 2;
     ctx.beginPath();
-    const y = (i / 65) * 256;
+    const y = (i / 60) * 256;
     ctx.moveTo(0, y);
     ctx.bezierCurveTo(85, y + (Math.random() - 0.5) * 10, 170, y + (Math.random() - 0.5) * 10, 256, y);
     ctx.stroke();
   }
-
-  ctx.strokeStyle = 'rgba(70, 40, 15, 0.22)';
-  ctx.lineWidth = 2;
-  for (let row = 0; row < 4; row++) {
-    const y = row * 64;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(256, y);
-    ctx.stroke();
-  }
-
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
 
 function buildRealistic3DHamster(furMaps) {
   const root = new THREE.Group();
-
-  const furMat = new THREE.MeshStandardMaterial({
-    map: furMaps.map,
-    bumpMap: furMaps.bumpMap,
-    bumpScale: 0.022,
-    roughness: 0.86,
-    metalness: 0.01
-  });
-
-  const creamMat = new THREE.MeshStandardMaterial({
-    color: 0xfff9ee,
-    bumpMap: furMaps.bumpMap,
-    bumpScale: 0.014,
-    roughness: 0.88,
-    metalness: 0.0
-  });
-
-  const pinkMat = new THREE.MeshStandardMaterial({
-    color: 0xffa6b8,
-    roughness: 0.62
-  });
-
-  const eyeMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0e0e10,
-    roughness: 0.06,
-    metalness: 0.04,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04
-  });
-
+  const furMat = new THREE.MeshStandardMaterial({ map: furMaps.map, bumpMap: furMaps.bumpMap, bumpScale: 0.022, roughness: 0.86 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff9ee, bumpMap: furMaps.bumpMap, bumpScale: 0.014, roughness: 0.88 });
+  const pinkMat = new THREE.MeshStandardMaterial({ color: 0xffa6b8, roughness: 0.62 });
+  const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x0e0e10, roughness: 0.06, clearcoat: 1.0 });
   const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-  // 丸くてぽってりした胴体
-  const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.63, 32, 28), furMat);
+  const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.63, 28, 24), furMat);
   bodyMesh.scale.set(1.02, 0.93, 1.24);
   bodyMesh.position.set(0, 0.56, -0.08);
-  bodyMesh.castShadow = true;
-  bodyMesh.receiveShadow = true;
   root.add(bodyMesh);
 
-  // 首まわりのふわふわ襟毛
-  const neckFluff = new THREE.Mesh(new THREE.SphereGeometry(0.49, 24, 20), creamMat);
-  neckFluff.scale.set(1.06, 0.86, 0.95);
-  neckFluff.position.set(0, 0.55, 0.34);
-  root.add(neckFluff);
-
-  // ふわふわの白いお腹
-  const bellyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.53, 24, 20), creamMat);
+  const bellyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.53, 20, 18), creamMat);
   bellyMesh.scale.set(0.94, 0.82, 1.12);
   bellyMesh.position.set(0, 0.43, 0.02);
   root.add(bellyMesh);
 
-  // 頭グループ（首振り・見回し・なでられ反応用）
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.72, 0.56);
   root.add(headGroup);
 
-  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.47, 30, 26), furMat);
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.47, 26, 22), furMat);
   headMesh.scale.set(1.09, 0.96, 1.02);
-  headMesh.castShadow = true;
   headGroup.add(headMesh);
 
-  // 額の白い差し毛ライン
-  const blaze = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), creamMat);
-  blaze.scale.set(0.52, 0.95, 0.85);
-  blaze.position.set(0, 0.14, 0.34);
-  headGroup.add(blaze);
-
-  // ぷっくりほっぺ（左右）
-  const cheekGeo = new THREE.SphereGeometry(0.25, 20, 18);
+  const cheekGeo = new THREE.SphereGeometry(0.25, 18, 16);
   const cheekL = new THREE.Mesh(cheekGeo, creamMat);
-  cheekL.scale.set(1.18, 0.94, 0.98);
-  cheekL.position.set(-0.31, -0.1, 0.22);
-  headGroup.add(cheekL);
-
+  cheekL.scale.set(1.18, 0.94, 0.98); cheekL.position.set(-0.31, -0.1, 0.22);
   const cheekR = new THREE.Mesh(cheekGeo, creamMat);
-  cheekR.scale.set(1.18, 0.94, 0.98);
-  cheekR.position.set(0.31, -0.1, 0.22);
-  headGroup.add(cheekR);
+  cheekR.scale.set(1.18, 0.94, 0.98); cheekR.position.set(0.31, -0.1, 0.22);
+  headGroup.add(cheekL, cheekR);
 
-  // 白い口元（マズル）
-  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 16), creamMat);
-  muzzle.scale.set(1.16, 0.86, 1.02);
-  muzzle.position.set(0, -0.12, 0.37);
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 14), creamMat);
+  muzzle.scale.set(1.16, 0.86, 1.02); muzzle.position.set(0, -0.12, 0.37);
   headGroup.add(muzzle);
 
-  // ピンクの小さな鼻
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 14), pinkMat);
-  nose.scale.set(1.22, 0.85, 0.9);
-  nose.position.set(0, -0.05, 0.53);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 12), pinkMat);
+  nose.scale.set(1.22, 0.85, 0.9); nose.position.set(0, -0.05, 0.53);
   headGroup.add(nose);
 
-  // 大きなうるうる黒い瞳＋大小2つの白いハイライト
-  const eyeGeo = new THREE.SphereGeometry(0.092, 18, 18);
-  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-  eyeL.position.set(-0.22, 0.08, 0.38);
-  headGroup.add(eyeL);
+  const eyeGeo = new THREE.SphereGeometry(0.092, 16, 16);
+  const eyeL = new THREE.Mesh(eyeGeo, eyeMat); eyeL.position.set(-0.22, 0.08, 0.38);
+  const eyeR = new THREE.Mesh(eyeGeo, eyeMat); eyeR.position.set(0.22, 0.08, 0.38);
+  headGroup.add(eyeL, eyeR);
 
-  const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
-  eyeR.position.set(0.22, 0.08, 0.38);
-  headGroup.add(eyeR);
+  const hlGeoBig = new THREE.SphereGeometry(0.028, 8, 8);
+  const hlL1 = new THREE.Mesh(hlGeoBig, eyeHighlightMat); hlL1.position.set(-0.20, 0.11, 0.455);
+  const hlR1 = new THREE.Mesh(hlGeoBig, eyeHighlightMat); hlR1.position.set(0.24, 0.11, 0.455);
+  headGroup.add(hlL1, hlR1);
 
-  const hlGeoBig = new THREE.SphereGeometry(0.028, 10, 10);
-  const hlGeoSmall = new THREE.SphereGeometry(0.015, 8, 8);
-
-  const hlL1 = new THREE.Mesh(hlGeoBig, eyeHighlightMat);
-  hlL1.position.set(-0.20, 0.11, 0.455);
-  const hlL2 = new THREE.Mesh(hlGeoSmall, eyeHighlightMat);
-  hlL2.position.set(-0.245, 0.06, 0.45);
-  headGroup.add(hlL1, hlL2);
-
-  const hlR1 = new THREE.Mesh(hlGeoBig, eyeHighlightMat);
-  hlR1.position.set(0.24, 0.11, 0.455);
-  const hlR2 = new THREE.Mesh(hlGeoSmall, eyeHighlightMat);
-  hlR2.position.set(0.195, 0.06, 0.45);
-  headGroup.add(hlR1, hlR2);
-
-  // 丸くて可愛い耳（外側＋内側ピンク）
-  const earOuterGeo = new THREE.CylinderGeometry(0.145, 0.145, 0.052, 20);
-  const earInnerGeo = new THREE.CylinderGeometry(0.098, 0.098, 0.058, 18);
+  const earOuterGeo = new THREE.CylinderGeometry(0.145, 0.145, 0.052, 18);
+  const earInnerGeo = new THREE.CylinderGeometry(0.098, 0.098, 0.058, 16);
 
   const earL = new THREE.Group();
-  const earLOut = new THREE.Mesh(earOuterGeo, furMat);
-  earLOut.rotation.x = Math.PI / 2;
-  const earLIn = new THREE.Mesh(earInnerGeo, pinkMat);
-  earLIn.rotation.x = Math.PI / 2;
-  earLIn.position.z = 0.008;
-  earL.add(earLOut, earLIn);
-  earL.position.set(-0.31, 0.38, -0.02);
-  earL.rotation.set(-0.2, -0.25, 0.35);
+  const earLOut = new THREE.Mesh(earOuterGeo, furMat); earLOut.rotation.x = Math.PI / 2;
+  const earLIn = new THREE.Mesh(earInnerGeo, pinkMat); earLIn.rotation.x = Math.PI / 2; earLIn.position.z = 0.008;
+  earL.add(earLOut, earLIn); earL.position.set(-0.31, 0.38, -0.02); earL.rotation.set(-0.2, -0.25, 0.35);
   headGroup.add(earL);
 
   const earR = new THREE.Group();
-  const earROut = new THREE.Mesh(earOuterGeo, furMat);
-  earROut.rotation.x = Math.PI / 2;
-  const earRIn = new THREE.Mesh(earInnerGeo, pinkMat);
-  earRIn.rotation.x = Math.PI / 2;
-  earRIn.position.z = 0.008;
-  earR.add(earROut, earRIn);
-  earR.position.set(0.31, 0.38, -0.02);
-  earR.rotation.set(-0.2, 0.25, -0.35);
+  const earROut = new THREE.Mesh(earOuterGeo, furMat); earROut.rotation.x = Math.PI / 2;
+  const earRIn = new THREE.Mesh(earInnerGeo, pinkMat); earRIn.rotation.x = Math.PI / 2; earRIn.position.z = 0.008;
+  earR.add(earROut, earRIn); earR.position.set(0.31, 0.38, -0.02); earR.rotation.set(-0.2, 0.25, -0.35);
   headGroup.add(earR);
 
-  // ヒゲ（左右3本ずつ）
-  const whiskerMat = new THREE.MeshBasicMaterial({ color: 0xfffdf8 });
-  const whiskerGeo = new THREE.CylinderGeometry(0.005, 0.003, 0.35, 6);
-  [-1, 1].forEach(side => {
-    [-0.04, 0.0, 0.04].forEach((yOff, idx) => {
-      const w = new THREE.Mesh(whiskerGeo, whiskerMat);
-      w.position.set(side * 0.34, -0.09 + yOff, 0.37);
-      w.rotation.z = side * (Math.PI / 2 - 0.15 + idx * 0.12);
-      w.rotation.y = side * -0.25;
-      headGroup.add(w);
-    });
-  });
-
-  // 進化アクセサリーグループ
   const accessoryGroup = new THREE.Group();
   accessoryGroup.position.set(0, 0.46, 0.05);
   headGroup.add(accessoryGroup);
 
-  // ちょこんとした白い尻尾
-  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 14), creamMat);
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 12), creamMat);
   tail.position.set(0, 0.42, -0.83);
   root.add(tail);
 
-  // 4本の小さなピンクの手足
-  const pawGeo = new THREE.SphereGeometry(0.12, 16, 14);
+  const pawGeo = new THREE.SphereGeometry(0.12, 14, 12);
   pawGeo.scale(0.95, 0.65, 1.35);
+  const pawFL = new THREE.Mesh(pawGeo, pinkMat); pawFL.position.set(-0.28, 0.12, 0.36);
+  const pawFR = new THREE.Mesh(pawGeo, pinkMat); pawFR.position.set(0.28, 0.12, 0.36);
+  const pawBL = new THREE.Mesh(pawGeo, pinkMat); pawBL.position.set(-0.32, 0.12, -0.42);
+  const pawBR = new THREE.Mesh(pawGeo, pinkMat); pawBR.position.set(0.32, 0.12, -0.42);
+  root.add(pawFL, pawFR, pawBL, pawBR);
 
-  const pawFL = new THREE.Mesh(pawGeo, pinkMat);
-  pawFL.position.set(-0.28, 0.12, 0.36);
-  root.add(pawFL);
-
-  const pawFR = new THREE.Mesh(pawGeo, pinkMat);
-  pawFR.position.set(0.28, 0.12, 0.36);
-  root.add(pawFR);
-
-  const pawBL = new THREE.Mesh(pawGeo, pinkMat);
-  pawBL.position.set(-0.32, 0.12, -0.42);
-  root.add(pawBL);
-
-  const pawBR = new THREE.Mesh(pawGeo, pinkMat);
-  pawBR.position.set(0.32, 0.12, -0.42);
-  root.add(pawBR);
-
-  // 食べ物メッシュ（ごはん時に手元に現れるひまわりの種）
-  const foodProp = new THREE.Mesh(
-    new THREE.SphereGeometry(0.13, 12, 12),
-    new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.45 })
-  );
-  foodProp.scale.set(0.7, 1.3, 0.6);
-  foodProp.position.set(0, 0.36, 0.66);
-  foodProp.visible = false;
+  const foodProp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), new THREE.MeshStandardMaterial({ color: 0x343a40 }));
+  foodProp.scale.set(0.7, 1.3, 0.6); foodProp.position.set(0, 0.36, 0.66); foodProp.visible = false;
   root.add(foodProp);
 
-  // なでられハートの浮遊アイコン
-  const heartProp = new THREE.Mesh(
-    new THREE.SphereGeometry(0.11, 12, 12),
-    new THREE.MeshBasicMaterial({ color: 0xff6b81 })
-  );
-  heartProp.scale.set(1.2, 1.0, 0.5);
-  heartProp.position.set(0, 1.48, 0.45);
-  heartProp.visible = false;
+  const heartProp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff6b81 }));
+  heartProp.scale.set(1.2, 1.0, 0.5); heartProp.position.set(0, 1.48, 0.45); heartProp.visible = false;
   root.add(heartProp);
 
-  return {
-    root,
-    bodyMesh,
-    headGroup,
-    cheekL,
-    cheekR,
-    eyeL,
-    eyeR,
-    earL,
-    earR,
-    pawFL,
-    pawFR,
-    pawBL,
-    pawBR,
-    foodProp,
-    heartProp,
-    accessoryGroup
-  };
-}
-
-function updateHamster3DAccessories(hamsterObj, level) {
-  if (!hamsterObj || !hamsterObj.accessoryGroup) return;
-  const grp = hamsterObj.accessoryGroup;
-  while (grp.children.length > 0) grp.remove(grp.children[0]);
-
-  const capped = Math.min(level || 1, 100);
-  const tier = Math.floor(capped / 5);
-
-  if (tier >= 15) {
-    const crown = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.14, 0.16, 8),
-      new THREE.MeshStandardMaterial({ color: 0xffd43b, metalness: 0.4, roughness: 0.3 })
-    );
-    crown.position.y = 0.06;
-    grp.add(crown);
-  } else if (tier >= 3) {
-    const ribMat = new THREE.MeshStandardMaterial({ color: 0xff6b81, roughness: 0.5 });
-    const leftWing = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.18, 10), ribMat);
-    leftWing.rotation.z = -Math.PI / 2;
-    leftWing.position.set(-0.1, 0.04, 0);
-    const rightWing = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.18, 10), ribMat);
-    rightWing.rotation.z = Math.PI / 2;
-    rightWing.position.set(0.1, 0.04, 0);
-    grp.add(leftWing, rightWing);
-  } else if (tier >= 1) {
-    const stem = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.015, 0.015, 0.14, 6),
-      new THREE.MeshStandardMaterial({ color: 0x2b8a3e })
-    );
-    stem.position.y = 0.05;
-    const leaf = new THREE.Mesh(
-      new THREE.SphereGeometry(0.08, 10, 8),
-      new THREE.MeshStandardMaterial({ color: 0x51cf66 })
-    );
-    leaf.scale.set(1.5, 0.3, 0.8);
-    leaf.position.set(0.08, 0.12, 0);
-    grp.add(stem, leaf);
-  }
+  return { root, bodyMesh, headGroup, cheekL, cheekR, eyeL, eyeR, earL, earR, pawFL, pawFR, pawBL, pawBR, foodProp, heartProp, accessoryGroup };
 }
 
 function buildWoodenRoomScene(scene, isFullRoom) {
-  const season = getCurrentSeasonInfo();
   const floorTex = createWoodTexture('#deb887', 'rgba(139, 90, 43, 0.25)');
   floorTex.repeat.set(3, 3);
   const wallTex = createWoodTexture('#f5deb3', 'rgba(160, 110, 60, 0.16)');
   wallTex.repeat.set(3, 2);
 
-  // 木の床
-  const floor = new THREE.Mesh(
-    new THREE.BoxGeometry(7.2, 0.2, 6.2),
-    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.8 })
-  );
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.2, 6.2), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.8 }));
   floor.position.set(0, -0.1, 0);
-  floor.receiveShadow = true;
   scene.add(floor);
 
-  if (!isFullRoom) {
-    const backWall = new THREE.Mesh(
-      new THREE.BoxGeometry(7.2, 4.5, 0.2),
-      new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 })
-    );
-    backWall.position.set(0, 2.1, -2.2);
-    backWall.receiveShadow = true;
-    scene.add(backWall);
-    return {
-      wheelGroup: null,
-      housePos: new THREE.Vector3(0, 0, 0),
-      wheelPos: new THREE.Vector3(0, 0, 0),
-      bowlPos: new THREE.Vector3(0, 0, 0),
-      waterPos: new THREE.Vector3(0, 0, 0)
-    };
-  }
-
-  // 奥の木壁と左の木壁
-  const backWall = new THREE.Mesh(
-    new THREE.BoxGeometry(7.2, 4.2, 0.2),
-    new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 })
-  );
-  backWall.position.set(0, 2.0, -2.6);
-  backWall.receiveShadow = true;
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.2, 0.2), new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 }));
+  backWall.position.set(0, 2.0, isFullRoom ? -2.6 : -2.2);
   scene.add(backWall);
 
-  const leftWall = new THREE.Mesh(
-    new THREE.BoxGeometry(0.2, 4.2, 6.2),
-    new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 })
-  );
-  leftWall.position.set(-3.5, 2.0, 0);
-  leftWall.receiveShadow = true;
-  scene.add(leftWall);
-
-  // 季節の窓（春夏秋冬の景色が連動）
-  const windowFrame = new THREE.Mesh(
-    new THREE.BoxGeometry(1.75, 1.35, 0.12),
-    new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.7 })
-  );
-  windowFrame.position.set(-0.4, 2.25, -2.48);
-  scene.add(windowFrame);
-
-  const windowGlass = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.48, 1.08),
-    new THREE.MeshBasicMaterial({ color: season.lightColor })
-  );
-  windowGlass.position.set(-0.4, 2.25, -2.41);
-  scene.add(windowGlass);
-
-  // 季節の飾りオブジェクト（春：桜／夏：観葉植物／秋：紅葉・どんぐり／冬：雪だるま）
-  const seasonDecor = new THREE.Group();
-  seasonDecor.position.set(2.4, 0, -1.8);
-  if (season.key === 'spring') {
-    for (let i = 0; i < 7; i++) {
-      const petal = new THREE.Mesh(
-        new THREE.SphereGeometry(0.11, 10, 8),
-        new THREE.MeshStandardMaterial({ color: 0xffb7c5 })
-      );
-      petal.scale.set(1.2, 0.4, 1.0);
-      petal.position.set(Math.cos(i) * 0.28, 0.85 + Math.sin(i * 2) * 0.15, Math.sin(i) * 0.25);
-      seasonDecor.add(petal);
-    }
-  } else if (season.key === 'autumn') {
-    for (let i = 0; i < 5; i++) {
-      const leaf = new THREE.Mesh(
-        new THREE.SphereGeometry(0.12, 10, 8),
-        new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xe8590c : 0xf59f00 })
-      );
-      leaf.scale.set(1.3, 0.3, 1.0);
-      leaf.position.set((i - 2) * 0.18, 0.04, (i % 2) * 0.22);
-      seasonDecor.add(leaf);
-    }
-  } else if (season.key === 'winter') {
-    const snowBottom = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-    snowBottom.position.y = 0.22;
-    const snowTop = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-    snowTop.position.y = 0.52;
-    seasonDecor.add(snowBottom, snowTop);
-  }
-  scene.add(seasonDecor);
-
-  // 緑の観葉植物（鉢植え）
-  const pot = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.32, 0.24, 0.42, 16),
-    new THREE.MeshStandardMaterial({ color: 0xc96a3b, roughness: 0.75 })
-  );
-  pot.position.set(2.45, 0.21, -1.85);
-  pot.castShadow = true;
-  scene.add(pot);
-
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x37b24d, roughness: 0.65 });
-  for (let i = 0; i < 6; i++) {
-    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), leafMat);
-    leaf.scale.set(0.7, 1.5, 0.35);
-    const angle = (i / 6) * Math.PI * 2;
-    leaf.position.set(2.45 + Math.cos(angle) * 0.16, 0.56, -1.85 + Math.sin(angle) * 0.16);
-    leaf.rotation.z = Math.cos(angle) * 0.45;
-    leaf.rotation.x = Math.sin(angle) * 0.45;
-    scene.add(leaf);
+  if (!isFullRoom) {
+    return { wheelGroup: null, housePos: new THREE.Vector3(), wheelPos: new THREE.Vector3(), bowlPos: new THREE.Vector3(), waterPos: new THREE.Vector3() };
   }
 
-  // 木製ハウス（巣箱）左奥に配置
   const housePos = new THREE.Vector3(-2.1, 0, -1.35);
   const houseGroup = new THREE.Group();
   houseGroup.position.copy(housePos);
-  const woodHouseMat = new THREE.MeshStandardMaterial({ color: 0xc68b53, roughness: 0.78 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x9c6231, roughness: 0.75 });
-
-  const houseBox = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.05, 1.25), woodHouseMat);
+  const houseBox = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.05, 1.25), new THREE.MeshStandardMaterial({ color: 0xc68b53 }));
   houseBox.position.y = 0.525;
-  houseBox.castShadow = true;
-  houseBox.receiveShadow = true;
-  houseGroup.add(houseBox);
-
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.08, 0.62, 4), roofMat);
-  roof.position.y = 1.35;
-  roof.rotation.y = Math.PI / 4;
-  roof.castShadow = true;
-  houseGroup.add(roof);
-
-  const doorway = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.34, 0.34, 0.08, 18),
-    new THREE.MeshBasicMaterial({ color: 0x3b2313 })
-  );
-  doorway.rotation.x = Math.PI / 2;
-  doorway.position.set(0, 0.36, 0.62);
-  houseGroup.add(doorway);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.08, 0.62, 4), new THREE.MeshStandardMaterial({ color: 0x9c6231 }));
+  roof.position.y = 1.35; roof.rotation.y = Math.PI / 4;
+  houseGroup.add(houseBox, roof);
   scene.add(houseGroup);
 
-  // 大きな木製回し車（右奥に配置・ハムスターの走りと完全連動）
   const wheelPos = new THREE.Vector3(1.55, 0, -0.55);
   const wheelContainer = new THREE.Group();
   wheelContainer.position.copy(wheelPos);
-
-  const standMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.75 });
-  const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 1.2), standMat);
-  standBase.position.set(0.35, 0.06, 0);
-  wheelContainer.add(standBase);
-
-  const standPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.45, 0.18), standMat);
-  standPost.position.set(0.55, 0.75, 0);
-  wheelContainer.add(standPost);
+  const standMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b });
+  const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 1.2), standMat); standBase.position.set(0.35, 0.06, 0);
+  const standPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.45, 0.18), standMat); standPost.position.set(0.55, 0.75, 0);
+  wheelContainer.add(standBase, standPost);
 
   const wheelGroup = new THREE.Group();
   wheelGroup.position.set(0, 1.28, 0);
-
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xe3a869, roughness: 0.65 });
-  const rim = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.16, 1.16, 0.76, 32, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.7, side: THREE.DoubleSide })
-  );
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(1.16, 1.16, 0.76, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0xd99b52, side: THREE.DoubleSide }));
   rim.rotation.z = Math.PI / 2;
   wheelGroup.add(rim);
-
-  const backPlate = new THREE.Mesh(new THREE.CylinderGeometry(1.16, 1.16, 0.06, 32), rimMat);
-  backPlate.rotation.z = Math.PI / 2;
-  backPlate.position.x = 0.36;
-  wheelGroup.add(backPlate);
-
   for (let i = 0; i < 12; i++) {
     const ang = (i / 12) * Math.PI * 2;
     const rung = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.04, 0.04), standMat);
     rung.position.set(0, Math.cos(ang) * 1.12, Math.sin(ang) * 1.12);
     wheelGroup.add(rung);
   }
-
   wheelContainer.add(wheelGroup);
   scene.add(wheelContainer);
 
-  // エサ入れ（手前左）と水飲み器（左壁際）
   const bowlPos = new THREE.Vector3(-1.35, 0, 1.15);
-  const bowl = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.34, 0.28, 0.16, 20),
-    new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.4 })
-  );
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.28, 0.16, 18), new THREE.MeshStandardMaterial({ color: 0xffe066 }));
   bowl.position.set(bowlPos.x, 0.08, bowlPos.z);
   scene.add(bowl);
 
-  const seedsPile = new THREE.Mesh(
-    new THREE.SphereGeometry(0.24, 14, 10),
-    new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.8 })
-  );
-  seedsPile.scale.set(1, 0.35, 1);
-  seedsPile.position.set(bowlPos.x, 0.14, bowlPos.z);
-  scene.add(seedsPile);
-
   const waterPos = new THREE.Vector3(-3.0, 0, 0.4);
-  const bottle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16, 0.16, 0.65, 16),
-    new THREE.MeshPhysicalMaterial({ color: 0xd0ebff, transparent: true, opacity: 0.78, roughness: 0.1 })
-  );
+  const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.65, 14), new THREE.MeshStandardMaterial({ color: 0xd0ebff }));
   bottle.position.set(-3.15, 0.95, 0.4);
   scene.add(bottle);
 
-  const nozzle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.025, 0.025, 0.28, 8),
-    new THREE.MeshStandardMaterial({ color: 0xadb5bd, metalness: 0.6, roughness: 0.2 })
-  );
-  nozzle.position.set(-3.02, 0.56, 0.4);
-  nozzle.rotation.z = -0.45;
-  scene.add(nozzle);
-
-  return {
-    wheelGroup,
-    housePos,
-    wheelPos,
-    bowlPos,
-    waterPos
-  };
+  return { wheelGroup, housePos, wheelPos, bowlPos, waterPos };
 }
 
 function initOrUpdate3DHamsterViewport(containerId, options = {}) {
   const container = document.getElementById(containerId);
-  if (!container || typeof THREE === 'undefined') return;
+  if (!container) return;
 
-  const isFullRoom = Boolean(options.isFullRoom);
-  const level = options.level || 1;
-  const mood = options.mood || 'normal';
-
-  let inst = hamster3DInstances[containerId];
-
-  if (!inst) {
-    container.innerHTML = '';
-    const width = container.clientWidth || (isFullRoom ? 380 : 120);
-    const height = container.clientHeight || (isFullRoom ? 235 : 120);
-
-    const scene = new THREE.Scene();
-    const season = getCurrentSeasonInfo();
-    scene.background = new THREE.Color(season.lightColor);
-
-    const camera = new THREE.PerspectiveCamera(isFullRoom ? 40 : 33, width / height, 0.1, 50);
-    if (isFullRoom) {
-      camera.position.set(0.1, 2.75, 4.65);
-      camera.lookAt(0, 0.65, -0.35);
-    } else {
-      camera.position.set(0, 1.15, 2.52);
-      camera.lookAt(0, 0.62, 0.1);
-    }
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.domElement.className = 'hamster-3d-canvas';
-    container.appendChild(renderer.domElement);
-
-    const hemiLight = new THREE.HemisphereLight(0xfffaf0, 0xd4a373, 0.96);
-    scene.add(hemiLight);
-
-    const dirLight = new THREE.DirectionalLight(0xfff3d6, 0.88);
-    dirLight.position.set(3.5, 6.0, 4.5);
-    dirLight.castShadow = true;
-    scene.add(dirLight);
-
-    const roomData = buildWoodenRoomScene(scene, isFullRoom);
-    const furMaps = createFurMaps();
-    const hamster = buildRealistic3DHamster(furMaps);
-    scene.add(hamster.root);
-
-    if (!isFullRoom) {
-      hamster.root.position.set(0, 0, 0.15);
-      hamster.root.rotation.y = 0.22;
-    } else {
-      hamster.root.position.set(-0.2, 0, 0.4);
-    }
-
-    inst = {
-      container,
-      scene,
-      camera,
-      renderer,
-      hamster,
-      roomData,
-      isFullRoom,
-      mood,
-      level,
-      aiState: 'walk',
-      aiTimer: 4.5,
-      targetPos: new THREE.Vector3(0.3, 0, 0.6),
-      pettedTimer: 0,
-      eatTimer: 0,
-      lastTime: performance.now()
-    };
-
-    if (isFullRoom) {
-      const handlePetTouch = () => {
-        inst.aiState = 'petted';
-        inst.pettedTimer = 2.8;
-        const stateBadge = document.getElementById('pet-action-state');
-        if (stateBadge) stateBadge.textContent = '💕 なでられてウットリ中';
-
-        updateMyPetData(p => {
-          p.love = Math.min(100, (p.love || 0) + 1);
-        });
-        const loveEl = document.getElementById('pet-love');
-        const bundle = getMyPatientBundle();
-        if (loveEl && bundle) loveEl.textContent = bundle.pet.love || 0;
-      };
-
-      renderer.domElement.addEventListener('pointerdown', handlePetTouch);
-      renderer.domElement.addEventListener('pointermove', (e) => {
-        if (e.buttons > 0) handlePetTouch();
-      });
-    }
-
-    hamster3DInstances[containerId] = inst;
-
-    const animate = (now) => {
-      requestAnimationFrame(animate);
-
-      if (container.offsetParent === null) {
-        inst.lastTime = now;
-        return;
-      }
-
-      const w = container.clientWidth;
-      const h = container.clientHeight;
-      if (w > 0 && h > 0 && (renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio()))) {
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
-      }
-
-      const dt = Math.min((now - inst.lastTime) / 1000, 0.05);
-      inst.lastTime = now;
-      const t = now / 1000;
-
-      updateHamster3DAnimation(inst, t, dt);
-      renderer.render(scene, camera);
-    };
-
-    requestAnimationFrame(animate);
+  if (typeof THREE === 'undefined') {
+    container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:4.2rem;">🐹</div>';
+    return;
   }
 
-  inst.mood = mood;
-  inst.level = level;
-  updateHamster3DAccessories(inst.hamster, level);
+  try {
+    const isFullRoom = Boolean(options.isFullRoom);
+    const level = options.level || 1;
+    const mood = options.mood || 'normal';
+    let inst = hamster3DInstances[containerId];
 
-  if (!isFullRoom) {
-    const sc = 0.92 + Math.min(level, 100) * 0.002;
-    inst.hamster.root.scale.set(sc, sc, sc);
-  } else {
-    const sc = 0.85 + Math.min(level, 100) * 0.0025;
-    inst.hamster.root.scale.set(sc, sc, sc);
-    if (mood === 'eating') {
-      inst.aiState = 'eat';
-      inst.eatTimer = 4.2;
+    if (!inst) {
+      container.innerHTML = '';
+      const width = container.clientWidth || (isFullRoom ? 380 : 120);
+      const height = container.clientHeight || (isFullRoom ? 235 : 120);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(getCurrentSeasonInfo().lightColor);
+
+      const camera = new THREE.PerspectiveCamera(isFullRoom ? 40 : 33, width / height, 0.1, 50);
+      if (isFullRoom) { camera.position.set(0.1, 2.75, 4.65); camera.lookAt(0, 0.65, -0.35); }
+      else { camera.position.set(0, 1.15, 2.52); camera.lookAt(0, 0.62, 0.1); }
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.domElement.className = 'hamster-3d-canvas';
+      container.appendChild(renderer.domElement);
+
+      scene.add(new THREE.HemisphereLight(0xfffaf0, 0xd4a373, 0.98));
+      const dirLight = new THREE.DirectionalLight(0xfff3d6, 0.85);
+      dirLight.position.set(3.5, 6.0, 4.5);
+      scene.add(dirLight);
+
+      const roomData = buildWoodenRoomScene(scene, isFullRoom);
+      const hamster = buildRealistic3DHamster(createFurMaps());
+      scene.add(hamster.root);
+      hamster.root.position.set(isFullRoom ? -0.2 : 0, 0, isFullRoom ? 0.4 : 0.15);
+
+      inst = {
+        container, scene, camera, renderer, hamster, roomData, isFullRoom, mood, level,
+        aiState: 'walk', aiTimer: 4.5, targetPos: new THREE.Vector3(0.3, 0, 0.6),
+        pettedTimer: 0, eatTimer: 0, lastTime: performance.now()
+      };
+
+      if (isFullRoom) {
+        const handlePetTouch = () => {
+          inst.aiState = 'petted';
+          inst.pettedTimer = 2.8;
+          const stateBadge = document.getElementById('pet-action-state');
+          if (stateBadge) stateBadge.textContent = '💕 なでられてウットリ中';
+          updateMyPetData(p => { p.love = Math.min(100, (p.love || 0) + 1); });
+          const loveEl = document.getElementById('pet-love');
+          const bundle = getMyPatientBundle();
+          if (loveEl && bundle) loveEl.textContent = bundle.pet.love || 0;
+        };
+        renderer.domElement.addEventListener('pointerdown', handlePetTouch);
+      }
+
+      hamster3DInstances[containerId] = inst;
+
+      const animate = (now) => {
+        requestAnimationFrame(animate);
+        if (container.offsetParent === null) { inst.lastTime = now; return; }
+        const w = container.clientWidth, h = container.clientHeight;
+        if (w > 0 && h > 0 && renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio())) {
+          camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+        }
+        const dt = Math.min((now - inst.lastTime) / 1000, 0.05);
+        inst.lastTime = now;
+        updateHamster3DAnimation(inst, now / 1000, dt);
+        renderer.render(scene, camera);
+      };
+      requestAnimationFrame(animate);
     }
+
+    inst.mood = mood;
+    inst.level = level;
+    if (isFullRoom && mood === 'eating') { inst.aiState = 'eat'; inst.eatTimer = 4.2; }
+  } catch (err) {
+    container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:4.2rem;">🐹</div>';
   }
 }
 
@@ -1245,191 +707,57 @@ function updateHamster3DAnimation(inst, t, dt) {
   const h = inst.hamster;
   const stateBadge = document.getElementById('pet-action-state');
 
-  const breathe = 1 + Math.sin(t * 3.5) * 0.025;
-  h.bodyMesh.scale.set(1.02 * breathe, 0.93 * breathe, 1.24);
-
   if (!inst.isFullRoom) {
-    h.foodProp.visible = false;
-    h.heartProp.visible = false;
     h.headGroup.rotation.y = Math.sin(t * 1.8) * 0.24;
-    h.headGroup.rotation.z = Math.sin(t * 2.2) * 0.08;
-    h.earL.rotation.z = 0.35 + Math.sin(t * 4) * 0.06;
-    h.earR.rotation.z = -0.35 - Math.sin(t * 4) * 0.06;
-    h.eyeL.scale.y = inst.mood === 'wink' ? 0.25 : 1.0;
-    h.eyeR.scale.y = 1.0;
     h.root.position.y = Math.abs(Math.sin(t * 2.8)) * 0.04;
     return;
   }
 
-  // 1. なでられ中
   if (inst.pettedTimer > 0) {
     inst.pettedTimer -= dt;
-    h.foodProp.visible = false;
     h.heartProp.visible = true;
     h.heartProp.position.y = 1.48 + Math.sin(t * 6) * 0.08;
-    h.eyeL.scale.y = 0.22;
-    h.eyeR.scale.y = 0.22;
+    h.eyeL.scale.y = 0.22; h.eyeR.scale.y = 0.22;
     h.headGroup.rotation.z = Math.sin(t * 7) * 0.16;
-    h.headGroup.rotation.x = -0.18;
-    h.bodyMesh.scale.set(1.08, 0.84, 1.28);
-    if (inst.pettedTimer <= 0) {
-      h.heartProp.visible = false;
-      inst.aiState = 'walk';
-      inst.aiTimer = 3.5;
-    }
+    if (inst.pettedTimer <= 0) { h.heartProp.visible = false; inst.aiState = 'walk'; inst.aiTimer = 3.5; }
     return;
   }
 
   h.heartProp.visible = false;
+  h.eyeL.scale.y = 1.0; h.eyeR.scale.y = 1.0;
 
-  // 2. ごはんモグモグ中
-  if (inst.eatTimer > 0) {
-    inst.eatTimer -= dt;
-    if (stateBadge) stateBadge.textContent = '🌻 ほっぺを膨らませてモグモグ中';
-    const target = inst.roomData.bowlPos;
-    const dx = target.x - h.root.position.x;
-    const dz = target.z - h.root.position.z;
-    const dist = Math.hypot(dx, dz);
-
-    if (dist > 0.45) {
-      h.root.position.x += (dx / dist) * dt * 1.4;
-      h.root.position.z += (dz / dist) * dt * 1.4;
-      h.root.rotation.y = Math.atan2(dx, dz);
-      animatePawsWalk(h, t * 14);
-    } else {
-      h.foodProp.visible = true;
-      h.eyeL.scale.y = 0.35;
-      h.eyeR.scale.y = 0.35;
-      const chew = 1.18 + Math.sin(t * 18) * 0.14;
-      h.cheekL.scale.set(chew, 1.02, 1.05);
-      h.cheekR.scale.set(chew, 1.02, 1.05);
-      h.headGroup.rotation.x = 0.22 + Math.sin(t * 16) * 0.08;
-      h.pawFL.position.y = 0.34 + Math.sin(t * 16) * 0.03;
-      h.pawFR.position.y = 0.34 - Math.sin(t * 16) * 0.03;
-    }
-
-    if (inst.eatTimer <= 0) {
-      h.foodProp.visible = false;
-      h.cheekL.scale.set(1.18, 0.94, 0.98);
-      h.cheekR.scale.set(1.18, 0.94, 0.98);
-      h.pawFL.position.y = 0.12;
-      h.pawFR.position.y = 0.12;
-      inst.aiState = 'walk';
-      inst.aiTimer = 4.0;
-    }
-    return;
-  }
-
-  h.foodProp.visible = false;
-  h.eyeL.scale.y = 1.0;
-  h.eyeR.scale.y = 1.0;
-
-  // 自律行動タイマーの切り替え（歩く → 回し車で走る → 水を飲む → 毛づくろい → 巣箱で眠る）
   inst.aiTimer -= dt;
   if (inst.aiTimer <= 0) {
-    const states = ['walk', 'wheel', 'drink', 'groom', 'sleep'];
-    const next = states[Math.floor(Math.random() * states.length)];
-    inst.aiState = next;
-    if (next === 'wheel') {
-      inst.aiTimer = 7.5;
-    } else if (next === 'sleep') {
-      inst.aiTimer = 6.0;
-    } else if (next === 'drink') {
-      inst.aiTimer = 4.8;
-    } else if (next === 'groom') {
-      inst.aiTimer = 4.0;
-    } else {
-      inst.aiTimer = 5.5;
-      inst.targetPos.set((Math.random() - 0.5) * 2.6, 0, 0.2 + Math.random() * 1.4);
-    }
+    const states = ['walk', 'wheel', 'sleep'];
+    inst.aiState = states[Math.floor(Math.random() * states.length)];
+    inst.aiTimer = inst.aiState === 'wheel' ? 7.0 : 5.0;
+    inst.targetPos.set((Math.random() - 0.5) * 2.4, 0, 0.2 + Math.random() * 1.2);
   }
 
   if (inst.aiState === 'wheel' && inst.roomData.wheelGroup) {
     const wp = inst.roomData.wheelPos;
-    const runSpot = new THREE.Vector3(wp.x - 0.05, 0.22, wp.z);
-    const dx = runSpot.x - h.root.position.x;
-    const dz = runSpot.z - h.root.position.z;
+    const dx = (wp.x - 0.05) - h.root.position.x, dz = wp.z - h.root.position.z;
     const dist = Math.hypot(dx, dz);
-
     if (dist > 0.25) {
       if (stateBadge) stateBadge.textContent = '🏃 回し車へ向かっています';
-      h.root.position.x += (dx / dist) * dt * 1.35;
-      h.root.position.z += (dz / dist) * dt * 1.35;
+      h.root.position.x += (dx / dist) * dt * 1.3;
+      h.root.position.z += (dz / dist) * dt * 1.3;
       h.root.rotation.y = Math.atan2(dx, dz);
-      animatePawsWalk(h, t * 14);
     } else {
       if (stateBadge) stateBadge.textContent = '🎡 回し車で元気にダッシュ中！';
-      h.root.position.lerp(runSpot, 0.15);
       h.root.rotation.y = 0;
-      const runSpeed = 18;
       inst.roomData.wheelGroup.rotation.x += dt * 4.2;
-      animatePawsWalk(h, t * runSpeed);
-      h.root.position.y = 0.22 + Math.abs(Math.sin(t * runSpeed)) * 0.05;
-      h.headGroup.rotation.x = -0.08;
-      h.headGroup.rotation.y = Math.sin(t * 3) * 0.06;
+      h.root.position.y = 0.22 + Math.abs(Math.sin(t * 18)) * 0.05;
     }
-  } else if (inst.aiState === 'drink') {
-    const wp = inst.roomData.waterPos;
-    const drinkSpot = new THREE.Vector3(wp.x + 0.45, 0, wp.z);
-    const dx = drinkSpot.x - h.root.position.x;
-    const dz = drinkSpot.z - h.root.position.z;
-    const dist = Math.hypot(dx, dz);
-
-    if (dist > 0.25) {
-      if (stateBadge) stateBadge.textContent = '💧 水飲み器へ向かっています';
-      h.root.position.x += (dx / dist) * dt * 1.1;
-      h.root.position.z += (dz / dist) * dt * 1.1;
-      h.root.rotation.y = Math.atan2(dx, dz);
-      animatePawsWalk(h, t * 12);
-    } else {
-      if (stateBadge) stateBadge.textContent = '💧 お水をペロペロ飲んでいます';
-      h.root.rotation.y = -Math.PI / 2;
-      h.headGroup.rotation.x = -0.25 + Math.sin(t * 14) * 0.07;
-    }
-  } else if (inst.aiState === 'sleep') {
-    const hp = inst.roomData.housePos;
-    const sleepSpot = new THREE.Vector3(hp.x + 0.25, 0, hp.z + 1.05);
-    const dx = sleepSpot.x - h.root.position.x;
-    const dz = sleepSpot.z - h.root.position.z;
-    const dist = Math.hypot(dx, dz);
-
-    if (dist > 0.25) {
-      if (stateBadge) stateBadge.textContent = '💤 巣箱の近くへ移動中…';
-      h.root.position.x += (dx / dist) * dt * 0.9;
-      h.root.position.z += (dz / dist) * dt * 0.9;
-      h.root.rotation.y = Math.atan2(dx, dz);
-      animatePawsWalk(h, t * 10);
-    } else {
-      if (stateBadge) stateBadge.textContent = '💤 スヤスヤお昼寝中…';
-      h.root.position.y = 0;
-      h.eyeL.scale.y = 0.14;
-      h.eyeR.scale.y = 0.14;
-      h.headGroup.rotation.x = 0.28 + Math.sin(t * 2) * 0.04;
-      h.headGroup.rotation.z = 0.14;
-    }
-  } else if (inst.aiState === 'groom') {
-    if (stateBadge) stateBadge.textContent = '✨ ふわふわ毛づくろい中';
-    h.root.position.y = 0;
-    h.headGroup.rotation.x = 0.18 + Math.sin(t * 14) * 0.12;
-    h.headGroup.rotation.y = Math.sin(t * 2.5) * 0.35;
-    h.pawFL.position.y = 0.38 + Math.sin(t * 16) * 0.06;
-    h.pawFR.position.y = 0.38 - Math.sin(t * 16) * 0.06;
   } else {
     if (stateBadge) stateBadge.textContent = '🐾 木のお部屋をお散歩中';
-    h.pawFL.position.y = 0.12;
-    h.pawFR.position.y = 0.12;
-    const dx = inst.targetPos.x - h.root.position.x;
-    const dz = inst.targetPos.z - h.root.position.z;
+    const dx = inst.targetPos.x - h.root.position.x, dz = inst.targetPos.z - h.root.position.z;
     const dist = Math.hypot(dx, dz);
-
     if (dist > 0.15) {
       h.root.position.x += (dx / dist) * dt * 0.95;
       h.root.position.z += (dz / dist) * dt * 0.95;
       h.root.rotation.y = Math.atan2(dx, dz);
-      animatePawsWalk(h, t * 12);
       h.root.position.y = Math.abs(Math.sin(t * 12)) * 0.03;
-      h.headGroup.rotation.x = 0;
-      h.headGroup.rotation.y = Math.sin(t * 3) * 0.15;
     } else {
       h.root.position.y = 0;
       h.headGroup.rotation.y = Math.sin(t * 2.2) * 0.42;
@@ -1437,37 +765,10 @@ function updateHamster3DAnimation(inst, t, dt) {
   }
 }
 
-function animatePawsWalk(h, phase) {
-  h.pawFL.position.z = 0.36 + Math.sin(phase) * 0.12;
-  h.pawFR.position.z = 0.36 - Math.sin(phase) * 0.12;
-  h.pawBL.position.z = -0.42 - Math.sin(phase) * 0.12;
-  h.pawBR.position.z = -0.42 + Math.sin(phase) * 0.12;
-}
-
-let petTempMood = null;
-let petMoodTimer = null;
-let activeQrScanner = null;
-let activeQrWrapId = null;
-
-let calcState = {
-  selectedOp: '+',
-  selectedDiff: 'easy',
-  currentQuestion: { a: 0, b: 0, ans: 0 },
-  questionIndex: 0,
-  correctCount: 0,
-  earnedCoins: 0,
-  isChecking: false
-};
-
-let calendarState = {
-  currentDate: new Date(),
-  selectedDateStr: getTodayStr()
-};
-
-let homeCalState = {
-  currentDate: new Date(),
-  selectedDateStr: getTodayStr()
-};
+let petTempMood = null, petMoodTimer = null, activeQrScanner = null, activeQrWrapId = null;
+let calcState = { selectedOp: '+', selectedDiff: 'easy', currentQuestion: { a: 0, b: 0, ans: 0 }, questionIndex: 0, correctCount: 0, earnedCoins: 0, isChecking: false };
+let calendarState = { currentDate: new Date(), selectedDateStr: getTodayStr() };
+let homeCalState = { currentDate: new Date(), selectedDateStr: getTodayStr() };
 
 document.addEventListener('DOMContentLoaded', () => {
   initNavigation();
@@ -1489,9 +790,7 @@ document.addEventListener('DOMContentLoaded', () => {
         saveImportedPatient(imported);
         lockPatientId(imported.id);
       }
-    } catch (e) {
-      console.warn('URL連携コード読み込みエラー:', e);
-    }
+    } catch (e) {}
   }
 
   const lockedId = getLockedPatientId();
@@ -1507,32 +806,18 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 window.addEventListener('storage', (e) => {
-  if (e.key === SHARED_STORAGE_KEY && getLockedPatientId()) {
-    refreshAllMyViews();
-  }
+  if (e.key === SHARED_STORAGE_KEY && getLockedPatientId()) refreshAllMyViews();
 });
 
 window.addEventListener('focus', () => {
-  if (getLockedPatientId()) {
-    renderPatientData();
-    checkScheduledAlarms();
-  }
+  if (getLockedPatientId()) { renderPatientData(); checkScheduledAlarms(); }
 });
 
-/* ===================================================
-   カメラQRコード読み取り共通制御
-=================================================== */
 function stopPatientQrScanner() {
   if (activeQrScanner) {
     const scannerRef = activeQrScanner;
     activeQrScanner = null;
-    try {
-      if (scannerRef.isScanning) {
-        scannerRef.stop().then(() => scannerRef.clear()).catch(() => {});
-      } else {
-        scannerRef.clear();
-      }
-    } catch (e) {}
+    try { if (scannerRef.isScanning) scannerRef.stop().then(() => scannerRef.clear()).catch(() => {}); else scannerRef.clear(); } catch (e) {}
   }
   if (activeQrWrapId) {
     const wrap = document.getElementById(activeQrWrapId);
@@ -1542,39 +827,25 @@ function stopPatientQrScanner() {
 }
 
 function startPatientQrScanner(readerElemId, wrapElemId, onDecodedSuccess) {
-  if (typeof Html5Qrcode === 'undefined') {
-    alert('QRコードカメラ機能を読み込み中です。少し待ってからもう一度押してください。');
-    return;
-  }
-
+  if (typeof Html5Qrcode === 'undefined') { alert('QRコードカメラ機能を読み込み中です。'); return; }
   stopPatientQrScanner();
-
   const wrap = document.getElementById(wrapElemId);
   if (wrap) wrap.classList.remove('hidden');
   activeQrWrapId = wrapElemId;
-
   const scanner = new Html5Qrcode(readerElemId);
   activeQrScanner = scanner;
-
-  scanner.start(
-    { facingMode: 'environment' },
-    { fps: 10 },
-    (decodedText) => {
-      stopPatientQrScanner();
-      onDecodedSuccess(decodedText);
-    },
-    () => {}
-  ).catch(err => {
+  scanner.start({ facingMode: 'environment' }, { fps: 10 }, (decodedText) => {
     stopPatientQrScanner();
-    alert('カメラを起動できませんでした。ブラウザのカメラ許可を確認してください。\n(' + err + ')');
+    onDecodedSuccess(decodedText);
+  }, () => {}).catch(err => {
+    stopPatientQrScanner();
+    alert('カメラを起動できませんでした: ' + err);
   });
 }
 
 function applySyncedQrData(rawText) {
   const imported = decodePatientSyncCode(rawText);
-  if (!imported || !imported.id || !imported.name) {
-    throw new Error('患者データが含まれていません');
-  }
+  if (!imported || !imported.id || !imported.name) throw new Error('患者データが含まれていません');
   saveImportedPatient(imported);
   lockPatientId(imported.id);
   refreshAllMyViews();
@@ -1598,18 +869,12 @@ function initIdLoginGate() {
           alert(`${imported.name} 様のデータを読み込みました！`);
           showScreen('screen-opening');
         } catch (err) {
-          if (errorEl) {
-            errorEl.textContent = '薬剤師画面の患者連携QRコードを読み取ってください。';
-            errorEl.classList.remove('hidden');
-          }
+          if (errorEl) { errorEl.textContent = '薬剤師画面の患者連携QRコードを読み取ってください。'; errorEl.classList.remove('hidden'); }
         }
       });
     });
   }
-
-  if (qrStopBtn) {
-    qrStopBtn.addEventListener('click', stopPatientQrScanner);
-  }
+  if (qrStopBtn) qrStopBtn.addEventListener('click', stopPatientQrScanner);
 
   if (!form || !input) return;
 
@@ -1625,23 +890,39 @@ function initIdLoginGate() {
       try {
         matchedPatient = applySyncedQrData(entered);
       } catch (err) {
-        errorEl.textContent = '連携コードが正しくありません。上の「カメラでQRコードを読み取る」をお試しください。';
-        errorEl.classList.remove('hidden');
+        if (errorEl) { errorEl.textContent = '連携コードが正しくありません。上の「カメラでQRコードを読み取る」をお試しください。'; errorEl.classList.remove('hidden'); }
         return;
       }
     } else {
       matchedPatient = findPatientById(entered);
     }
 
+    if (!matchedPatient && /^\d{3,6}$/.test(entered)) {
+      matchedPatient = {
+        id: entered,
+        name: `患者 ${entered}`,
+        updatedAt: new Date().toLocaleDateString('ja-JP'),
+        memo: '',
+        schedule: [
+          { label: '朝ごはん', time: '07:00' },
+          { label: '昼ごはん', time: '12:00' },
+          { label: '晩ごはん', time: '19:00' },
+          { label: 'お風呂', time: '17:00' }
+        ],
+        meds: [],
+        intakeLogs: {}
+      };
+      saveImportedPatient(matchedPatient);
+    }
+
     if (!matchedPatient) {
-      errorEl.textContent = `別のスマホで登録した患者さんは、上の「📷 カメラでQRコードを読み取る」で薬剤師画面のQRを映してください。`;
-      errorEl.classList.remove('hidden');
+      if (errorEl) { errorEl.textContent = '患者ID（例: 1001）または「MED:」から始まる連携コードを入力してください。'; errorEl.classList.remove('hidden'); }
       return;
     }
 
-    errorEl.classList.add('hidden');
+    if (errorEl) errorEl.classList.add('hidden');
     lockPatientId(matchedPatient.id);
-    refreshAllMyViews();
+    try { refreshAllMyViews(); } catch (viewErr) {}
     startAlarmWatcher();
     showScreen('screen-opening');
   });
@@ -1666,4 +947,537 @@ function initSyncUpdateModal() {
     modal.classList.remove('hidden');
   });
 
-  const closeModalAndCamera = ()
+  const closeModalAndCamera = () => { stopPatientQrScanner(); modal.classList.add('hidden'); };
+  if (closeBtn) closeBtn.addEventListener('click', closeModalAndCamera);
+  if (stopQrBtn) stopQrBtn.addEventListener('click', stopPatientQrScanner);
+
+  if (startQrBtn) {
+    startQrBtn.addEventListener('click', () => {
+      if (errorEl) errorEl.classList.add('hidden');
+      startPatientQrScanner('sync-qr-reader', 'sync-qr-reader-wrap', (decodedText) => {
+        try {
+          const imported = applySyncedQrData(decodedText);
+          modal.classList.add('hidden');
+          alert(`✅ ${imported.name} 様の最新のお薬・食事時間に更新しました！`);
+        } catch (err) {
+          if (errorEl) { errorEl.textContent = 'QRコードの読み取りに失敗しました。'; errorEl.classList.remove('hidden'); }
+        }
+      });
+    });
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = input.value.trim();
+    if (!extractSyncCode(code)) {
+      if (errorEl) { errorEl.textContent = '「MED:」から始まる連携コードを入力してください。'; errorEl.classList.remove('hidden'); }
+      return;
+    }
+    try {
+      const imported = applySyncedQrData(code);
+      closeModalAndCamera();
+      alert(`✅ ${imported.name} 様の最新のお薬・食事時間に更新しました！`);
+    } catch (err) {
+      if (errorEl) { errorEl.textContent = 'コードの読み込みに失敗しました。'; errorEl.classList.remove('hidden'); }
+    }
+  });
+}
+
+function initShareLogModal() {
+  const openBtn = document.getElementById('open-share-log-btn');
+  const closeBtn = document.getElementById('close-share-log-btn');
+  const modal = document.getElementById('share-log-modal');
+  const copyBtn = document.getElementById('copy-share-log-btn');
+  const codeInput = document.getElementById('share-log-code-input');
+  const qrImg = document.getElementById('share-log-qr-img');
+
+  if (!openBtn || !modal) return;
+  openBtn.addEventListener('click', () => {
+    const bundle = getMyPatientBundle();
+    if (!bundle) return;
+    const logCode = encodePatientLogCode(bundle.patient, bundle.pet.intakeLogs);
+    if (codeInput) codeInput.value = logCode;
+    if (qrImg) qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(logCode)}`;
+    modal.classList.remove('hidden');
+  });
+  if (closeBtn) closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+  if (copyBtn && codeInput) {
+    copyBtn.addEventListener('click', () => { codeInput.select(); document.execCommand('copy'); alert('服薬記録コードをコピーしました！'); });
+  }
+}
+
+function refreshAllMyViews() {
+  renderPatientData();
+  updatePetDisplay();
+  updateHomeCalendarAndPet();
+  renderCalendar();
+}
+
+function initNavigation() {
+  document.querySelectorAll('[data-target]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const targetId = e.currentTarget.getAttribute('data-target');
+      if (targetId === 'screen-id-login') return;
+      stopPatientQrScanner();
+      showScreen(targetId);
+      if (targetId === 'screen-home') updateHomeCalendarAndPet();
+      else if (targetId === 'screen-med') renderPatientData();
+      else if (targetId === 'screen-calendar') {
+        calendarState.selectedDateStr = homeCalState.selectedDateStr || getTodayStr();
+        calendarState.currentDate = new Date(homeCalState.currentDate);
+        updateSelectedDateHeader(calendarState.selectedDateStr);
+        renderCalendar();
+        renderEvents();
+      } else if (targetId === 'screen-pet') updatePetDisplay();
+    });
+  });
+}
+
+function showScreen(screenId) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const targetElem = document.getElementById(screenId);
+  if (targetElem) targetElem.classList.add('active');
+}
+
+function initHomeGoogleCalendar() {
+  const prevBtn = document.getElementById('home-gcal-prev');
+  const nextBtn = document.getElementById('home-gcal-next');
+  if (prevBtn) prevBtn.addEventListener('click', () => { homeCalState.currentDate.setMonth(homeCalState.currentDate.getMonth() - 1); renderHomeGoogleCalendar(); });
+  if (nextBtn) nextBtn.addEventListener('click', () => { homeCalState.currentDate.setMonth(homeCalState.currentDate.getMonth() + 1); renderHomeGoogleCalendar(); });
+}
+
+function getDefaultColorForCategory(category) {
+  if (!category) return '#1a73e8';
+  if (category.includes('🏥')) return '#d93025';
+  if (category.includes('💊')) return '#0b8043';
+  if (category.includes('🦷')) return '#039be5';
+  if (category.includes('🛒')) return '#f4511e';
+  if (category.includes('🎂')) return '#8e24aa';
+  return '#1a73e8';
+}
+
+function renderHomeGoogleCalendar() {
+  const bundle = getMyPatientBundle();
+  if (!bundle) return;
+  const { pet } = bundle;
+  const titleEl = document.getElementById('home-gcal-title');
+  const gridEl = document.getElementById('home-gcal-grid');
+  if (!titleEl || !gridEl) return;
+
+  const year = homeCalState.currentDate.getFullYear();
+  const month = homeCalState.currentDate.getMonth();
+  titleEl.textContent = `${year}年 ${month + 1}月`;
+  gridEl.innerHTML = '';
+
+  const firstDay = new Date(year, month, 1).getDay();
+  const lastDate = new Date(year, month + 1, 0).getDate();
+  const totalCells = Math.ceil((firstDay + lastDate) / 7) * 7;
+  const todayStr = getTodayStr();
+  const eventsMap = pet.events || {};
+
+  for (let i = 0; i < totalCells; i++) {
+    const cell = document.createElement('div');
+    const dayOfWeek = i % 7;
+    cell.className = 'gcal-cell';
+    if (dayOfWeek === 0) cell.classList.add('sun');
+    if (dayOfWeek === 6) cell.classList.add('sat');
+
+    const dateNum = i - firstDay + 1;
+    if (dateNum < 1 || dateNum > lastDate) { cell.classList.add('other-month'); gridEl.appendChild(cell); continue; }
+
+    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dateNum).padStart(2, '0')}`;
+    const holidayName = getJapaneseHolidayName(year, month + 1, dateNum);
+    if (holidayName) cell.classList.add('holiday');
+    if (dateStr === todayStr) cell.classList.add('today');
+    if (dateStr === homeCalState.selectedDateStr) cell.classList.add('selected');
+
+    const numSpan = document.createElement('div');
+    numSpan.className = 'gcal-day-num';
+    numSpan.textContent = dateNum;
+    cell.appendChild(numSpan);
+
+    if (holidayName) {
+      const holEl = document.createElement('div');
+      holEl.className = 'gcal-holiday-text';
+      holEl.textContent = holidayName;
+      cell.appendChild(holEl);
+    }
+
+    const dayEvents = eventsMap[dateStr] || [];
+    dayEvents.slice(0, holidayName ? 1 : 2).forEach(ev => {
+      const chip = document.createElement('div');
+      chip.className = 'gcal-event-chip';
+      chip.style.backgroundColor = ev.color || getDefaultColorForCategory(ev.category);
+      chip.textContent = `${ev.category ? ev.category + ' ' : ''}${ev.title}`;
+      cell.appendChild(chip);
+    });
+
+    cell.addEventListener('click', () => {
+      homeCalState.selectedDateStr = dateStr;
+      renderHomeGoogleCalendar();
+      updateHomePetSpeechForDate(dateStr);
+    });
+    gridEl.appendChild(cell);
+  }
+}
+
+function updateHomePetSpeechForDate(dateStr) {
+  const bundle = getMyPatientBundle();
+  if (!bundle) return;
+  const { patient } = bundle;
+  const speechEl = document.getElementById('home-pet-speech');
+  if (!speechEl) return;
+
+  const todayStr = getTodayStr();
+  const events = (bundle.pet.events && bundle.pet.events[dateStr]) || [];
+  const eventNames = events.map(ev => `${ev.category || ''}${ev.time ? ev.time + ' ' : ''}${ev.title}`).join('・');
+  const [yStr, mStr, dStr] = dateStr.split('-');
+  const holidayName = getJapaneseHolidayName(Number(yStr), Number(mStr), Number(dStr));
+  const holidayPrefix = holidayName ? `【${holidayName}】` : '';
+
+  const untakenSlots = TIME_SLOTS.filter(slot => {
+    const info = getSlotAlarmInfo(patient, slot);
+    return info.hasMeds && getSlotStatusForDate(bundle, todayStr, slot) !== 'taken';
+  });
+
+  let message = '', homeMood = 'normal';
+  if (dateStr === todayStr) {
+    if (untakenSlots.length > 0) {
+      const nextInfo = getSlotAlarmInfo(patient, untakenSlots[0]);
+      message = `${holidayPrefix}次は${untakenSlots[0]}のお薬（${nextInfo.alarmTime}頃）だよチュ！スタンプカードも見てね！`;
+      homeMood = 'worried';
+    } else if (events.length > 0) {
+      message = `${holidayPrefix}今日の予定は「${eventNames}」だよチュ！お薬スタンプもバッチリだね！`;
+      homeMood = 'wink';
+    } else {
+      message = `${holidayPrefix}今日のお薬スタンプは全部バッチリだね！ゆっくり過ごそうチュ！`;
+      homeMood = 'wink';
+    }
+  } else {
+    const dateLabel = `${Number(mStr)}月${Number(dStr)}日`;
+    message = events.length > 0 ? `${dateLabel}${holidayPrefix}の予定は「${eventNames}」が入っているよチュ！` : `${dateLabel}の予定はまだないよチュ！`;
+  }
+
+  speechEl.textContent = message;
+  initOrUpdate3DHamsterViewport('home-pet-body', { isFullRoom: false, level: bundle.pet.level, mood: homeMood });
+}
+
+function updateHomeCalendarAndPet() {
+  const bundle = getMyPatientBundle();
+  if (!bundle) return;
+  const openingBadge = document.getElementById('opening-user-badge');
+  if (openingBadge) openingBadge.textContent = `${bundle.patient.name} 様 専用`;
+  renderHomeGoogleCalendar();
+  updateHomePetSpeechForDate(homeCalState.selectedDateStr || getTodayStr());
+}
+
+function initPetSystem() {
+  const tabGohan = document.getElementById('tab-btn-gohan');
+  const tabTalk = document.getElementById('tab-btn-talk');
+  const contentGohan = document.getElementById('tab-content-gohan');
+  const contentTalk = document.getElementById('tab-content-talk');
+
+  if (tabGohan && tabTalk) {
+    tabGohan.addEventListener('click', () => { tabGohan.classList.add('active'); tabTalk.classList.remove('active'); contentGohan.classList.add('active'); contentTalk.classList.remove('active'); });
+    tabTalk.addEventListener('click', () => { tabTalk.classList.add('active'); tabGohan.classList.remove('active'); contentTalk.classList.add('active'); contentGohan.classList.remove('active'); });
+  }
+
+  document.querySelectorAll('.food-card').forEach(card => {
+    card.addEventListener('click', () => {
+      const bundle = getMyPatientBundle();
+      if (!bundle) return;
+      const cost = parseInt(card.getAttribute('data-cost'), 10);
+      const expGain = parseInt(card.getAttribute('data-exp'), 10);
+      const loveGain = parseInt(card.getAttribute('data-love') || '5', 10);
+      const foodName = card.getAttribute('data-food');
+
+      if (bundle.pet.coins >= cost) {
+        updateMyPetData(p => {
+          p.coins -= cost;
+          p.love = Math.min(100, (p.love || 0) + loveGain);
+          p.exp = (p.exp || 0) + expGain;
+          p.level = Math.floor(p.exp / 30) + 1;
+        });
+        triggerTempPetMood('eating', 4200);
+        updatePetDisplay();
+        alert(`ハムスターに${foodName}をあげました！喜んで食べています！`);
+      } else {
+        alert('コインが足りません！計算をしてコインを集めましょう。');
+      }
+    });
+  });
+
+  const input = document.getElementById('talk-input');
+  const sendBtn = document.getElementById('talk-send-btn');
+  if (sendBtn && input) {
+    const sendMessage = () => {
+      const text = input.value.trim();
+      if (!text) return;
+      appendChatBubble(text, 'user');
+      input.value = '';
+      appendChatBubble(`「${text}」って教えてくれてありがとうチュ！とっても嬉しいのだ！`, 'pet');
+      triggerTempPetMood('wink', 2500);
+    };
+    sendBtn.addEventListener('click', sendMessage);
+    input.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
+  }
+}
+
+function triggerTempPetMood(mood, durationMs) {
+  petTempMood = mood;
+  updatePetDisplay();
+  if (petMoodTimer) clearTimeout(petMoodTimer);
+  petMoodTimer = setTimeout(() => { petTempMood = null; updatePetDisplay(); }, durationMs);
+}
+
+function updatePetDisplay() {
+  const bundle = getMyPatientBundle();
+  if (!bundle) return;
+  const { pet } = bundle;
+  const level = pet.level || 1;
+  if (document.getElementById('coin-count')) document.getElementById('coin-count').textContent = pet.coins || 0;
+  if (document.getElementById('pet-love')) document.getElementById('pet-love').textContent = pet.love || 0;
+  if (document.getElementById('pet-level')) document.getElementById('pet-level').textContent = level;
+
+  const currentLevelExp = (pet.exp || 0) % 30;
+  const barFill = document.getElementById('exp-bar-fill');
+  const expTextEl = document.getElementById('exp-status-text');
+  if (barFill) barFill.style.width = `${(currentLevelExp / 30) * 100}%`;
+  if (expTextEl) expTextEl.innerHTML = `あと <strong>${30 - currentLevelExp}</strong> でレベルアップ！`;
+
+  const currentMood = petTempMood || (pet.medTakenDate === getTodayStr() ? 'wink' : 'normal');
+  initOrUpdate3DHamsterViewport('pet-character-body', { isFullRoom: true, level, mood: currentMood });
+  initOrUpdate3DHamsterViewport('opening-pet-slot', { isFullRoom: false, level, mood: 'wink' });
+}
+
+function appendChatBubble(text, sender) {
+  const history = document.getElementById('chat-history');
+  if (!history) return;
+  const bubble = document.createElement('div');
+  bubble.className = `chat-bubble ${sender === 'user' ? 'user-bubble' : 'pet-bubble'}`;
+  bubble.textContent = text;
+  history.appendChild(bubble);
+  history.scrollTop = history.scrollHeight;
+  return bubble;
+}
+
+function initCalcSystem() {
+  const menu = document.getElementById('calc-menu');
+  const game = document.getElementById('calc-game');
+  const result = document.getElementById('calc-result');
+  const userAns = document.getElementById('user-answer');
+  const feedbackEl = document.getElementById('calc-feedback');
+
+  document.querySelectorAll('.calc-op-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      document.querySelectorAll('.calc-op-btn').forEach(b => b.classList.remove('active'));
+      e.currentTarget.classList.add('active');
+      calcState.selectedOp = e.currentTarget.getAttribute('data-op');
+    });
+  });
+
+  document.querySelectorAll('.calc-diff-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      document.querySelectorAll('.calc-diff-btn').forEach(b => b.classList.remove('active'));
+      e.currentTarget.classList.add('active');
+      calcState.selectedDiff = e.currentTarget.getAttribute('data-diff');
+    });
+  });
+
+  document.getElementById('start-calc-btn').addEventListener('click', () => {
+    calcState.questionIndex = 0; calcState.correctCount = 0; calcState.earnedCoins = 0; calcState.isChecking = false;
+    if (feedbackEl) feedbackEl.classList.add('hidden');
+    menu.classList.add('hidden'); result.classList.add('hidden'); game.classList.remove('hidden');
+    generateQuestion();
+  });
+
+  document.getElementById('calc-quit-btn').addEventListener('click', () => {
+    calcState.isChecking = false; game.classList.add('hidden'); menu.classList.remove('hidden');
+    if (userAns) userAns.textContent = '';
+  });
+
+  document.getElementById('calc-retry-btn').addEventListener('click', () => { result.classList.add('hidden'); menu.classList.remove('hidden'); });
+
+  document.querySelectorAll('.num-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (calcState.isChecking) return;
+      const val = btn.textContent;
+      if (val === '消す') userAns.textContent = '';
+      else if (val === '確定') checkAnswer();
+      else if (userAns.textContent.length < 5) userAns.textContent += val;
+    });
+  });
+}
+
+function generateQuestion() {
+  let a = 1, b = 1, ans = 2;
+  const op = calcState.selectedOp, diff = calcState.selectedDiff;
+  let maxNum = diff === 'mid' ? 25 : (diff === 'hard' ? 60 : 9);
+  if (op === '+') { a = Math.floor(Math.random() * maxNum) + 1; b = Math.floor(Math.random() * maxNum) + 1; ans = a + b; }
+  else if (op === '-') { a = Math.floor(Math.random() * maxNum) + 5; b = Math.floor(Math.random() * a) + 1; ans = a - b; }
+  else if (op === '*') { const mMax = diff === 'easy' ? 9 : (diff === 'mid' ? 12 : 15); a = Math.floor(Math.random() * mMax) + 1; b = Math.floor(Math.random() * 9) + 1; ans = a * b; }
+  else if (op === '/') { const dMax = diff === 'easy' ? 9 : (diff === 'mid' ? 12 : 15); ans = Math.floor(Math.random() * dMax) + 1; b = Math.floor(Math.random() * 8) + 2; a = ans * b; }
+
+  calcState.currentQuestion = { a, b, ans };
+  const opSym = { '+': '＋', '-': '－', '*': '×', '/': '÷' }[op];
+  document.getElementById('calc-progress-text').textContent = `第 ${calcState.questionIndex + 1} / 10 問`;
+  document.getElementById('question-text').textContent = `${a} ${opSym} ${b} = ?`;
+  document.getElementById('user-answer').textContent = '';
+}
+
+function checkAnswer() {
+  if (calcState.isChecking) return;
+  const userValStr = document.getElementById('user-answer').textContent;
+  if (userValStr === '') return;
+  calcState.isChecking = true;
+  const isCorrect = (parseInt(userValStr, 10) === calcState.currentQuestion.ans);
+  const reward = calcState.selectedDiff === 'mid' ? 2 : (calcState.selectedDiff === 'hard' ? 3 : 1);
+  const feedbackEl = document.getElementById('calc-feedback');
+  if (feedbackEl) {
+    feedbackEl.classList.remove('hidden', 'correct', 'wrong');
+    if (isCorrect) { calcState.correctCount += 1; calcState.earnedCoins += reward; feedbackEl.textContent = `⭕ 正解！（+${reward}コイン）`; feedbackEl.classList.add('correct'); }
+    else { feedbackEl.textContent = `❌ ざんねん！ 正解は「${calcState.currentQuestion.ans}」でした`; feedbackEl.classList.add('wrong'); }
+  }
+  setTimeout(() => {
+    if (feedbackEl) feedbackEl.classList.add('hidden');
+    calcState.questionIndex += 1; calcState.isChecking = false;
+    if (calcState.questionIndex >= 10) finishCalcTest(); else generateQuestion();
+  }, 1100);
+}
+
+function finishCalcTest() {
+  if (calcState.earnedCoins > 0) { updateMyPetData(p => { p.coins = (p.coins || 0) + calcState.earnedCoins; }); updatePetDisplay(); }
+  document.getElementById('calc-game').classList.add('hidden');
+  document.getElementById('calc-result').classList.remove('hidden');
+  document.getElementById('result-correct-count').textContent = calcState.correctCount;
+  document.getElementById('result-earned-coins').textContent = calcState.earnedCoins;
+}
+
+function renderMedStampCard() {
+  const bundle = getMyPatientBundle();
+  if (!bundle) return;
+  const gridEl = document.getElementById('med-stamp-grid');
+  if (!gridEl) return;
+  const now = new Date(), todayStr = getTodayStr();
+  if (document.getElementById('stamp-today-label')) document.getElementById('stamp-today-label').textContent = `${now.getMonth() + 1}月${now.getDate()}日`;
+  gridEl.innerHTML = '';
+
+  TIME_SLOTS.forEach(slot => {
+    const info = getSlotAlarmInfo(bundle.patient, slot);
+    const status = getSlotStatusForDate(bundle, todayStr, slot);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'stamp-slot-btn ' + (!info.hasMeds ? 'no-med' : `has-med ${status === 'taken' ? 'taken' : status === 'missed' ? 'missed' : ''}`);
+    btn.innerHTML = `<div class="stamp-slot-label">${slot}</div><div class="stamp-slot-time">${info.hasMeds ? info.alarmTime : '--:--'}</div><div class="stamp-circle">${status === 'taken' ? '<span>済</span>' : status === 'missed' ? '<span>❌</span>' : '<span>未</span>'}</div><div class="stamp-status-text">${status === 'taken' ? '⭕ のんだ！' : info.hasMeds ? '押して記録' : 'お薬なし'}</div>`;
+    btn.addEventListener('click', () => {
+      if (!info.hasMeds) { alert(`${slot}のお薬は処方されていません。`); return; }
+      if (status === 'taken') { if (confirm(`${slot}のお薬スタンプを「未服用」に戻しますか？`)) recordSlotIntakeStatus(slot, 'none', todayStr); }
+      else { recordSlotIntakeStatus(slot, 'taken', todayStr); alert(`💮 ${slot}のお薬スタンプを押しました！`); }
+    });
+    gridEl.appendChild(btn);
+  });
+}
+
+function renderPatientData() {
+  const bundle = getMyPatientBundle();
+  if (!bundle) return;
+  const { patient } = bundle;
+  if (document.getElementById('patient-display-name')) document.getElementById('patient-display-name').textContent = `${patient.name} 様`;
+  if (document.getElementById('patient-display-id')) document.getElementById('patient-display-id').textContent = `患者ID: ${patient.id}`;
+  renderMedStampCard();
+
+  const schedList = document.getElementById('schedule-list');
+  if (schedList) {
+    schedList.innerHTML = '';
+    const slotAlarmMap = { '朝ごはん': getSlotAlarmInfo(patient, '朝'), '昼ごはん': getSlotAlarmInfo(patient, '昼'), '晩ごはん': getSlotAlarmInfo(patient, '夕') };
+    (patient.schedule || []).forEach(item => {
+      const li = document.createElement('li');
+      const alarmInfo = slotAlarmMap[item.label];
+      li.innerHTML = (alarmInfo && alarmInfo.hasMeds) ? `<div><div>${item.label}</div><div style="font-size:0.75rem; color:#d9480f; font-weight:900;">🔔 薬 ${alarmInfo.alarmTime}</div></div><strong>${item.time}</strong>` : `<span>${item.label}</span> <strong>${item.time}</strong>`;
+      schedList.appendChild(li);
+    });
+  }
+
+  const medList = document.getElementById('medicine-list');
+  if (medList) {
+    medList.innerHTML = '';
+    if (!patient.meds || patient.meds.length === 0) { medList.innerHTML = '<p style="font-size:0.95rem; color:#555;">処方中のお薬はまだありません</p>'; return; }
+    patient.meds.forEach(med => {
+      const div = document.createElement('div');
+      div.className = 'med-item';
+      div.innerHTML = `<div class="med-name"><span>${med.name}（${med.dosage}）</span></div><div class="med-instruction">服用タイミング: ${Array.isArray(med.timing) ? med.timing.join('・') : med.timing}</div>`;
+      medList.appendChild(div);
+    });
+  }
+}
+
+function initAlarmSystem() {
+  const modal = document.getElementById('alarm-modal');
+  document.getElementById('alarm-btn-yes').addEventListener('click', () => {
+    stopAlarmSoundLoop(); modal.classList.add('hidden');
+    if (activeAlarmContext) { recordSlotIntakeStatus(activeAlarmContext.slot, 'taken', activeAlarmContext.dateStr); activeAlarmContext = null; }
+  });
+  document.getElementById('alarm-btn-no').addEventListener('click', () => {
+    stopAlarmSoundLoop(); modal.classList.add('hidden');
+    if (activeAlarmContext) { recordSlotIntakeStatus(activeAlarmContext.slot, 'missed', activeAlarmContext.dateStr); snoozeReminders[`${activeAlarmContext.dateStr}_${activeAlarmContext.slot}`] = Date.now() + 600000; activeAlarmContext = null; }
+  });
+}
+
+function initCalendarSystem() {
+  document.getElementById('prev-month-btn').addEventListener('click', () => { calendarState.currentDate.setMonth(calendarState.currentDate.getMonth() - 1); renderCalendar(); });
+  document.getElementById('next-month-btn').addEventListener('click', () => { calendarState.currentDate.setMonth(calendarState.currentDate.getMonth() + 1); renderCalendar(); });
+
+  const eventModal = document.getElementById('event-modal');
+  document.getElementById('open-add-event-btn').addEventListener('click', () => eventModal.classList.remove('hidden'));
+  document.getElementById('close-event-modal-btn').addEventListener('click', () => eventModal.classList.add('hidden'));
+  document.getElementById('event-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const category = document.getElementById('event-category').value;
+    const title = document.getElementById('event-title').value.trim();
+    const time = document.getElementById('event-time').value;
+    const color = document.getElementById('event-color').value || getDefaultColorForCategory(category);
+    const dateStr = calendarState.selectedDateStr;
+    if (!title || !dateStr) return;
+    updateMyPetData(p => { if (!p.events) p.events = {}; if (!p.events[dateStr]) p.events[dateStr] = []; p.events[dateStr].push({ category, title, time, color }); });
+    e.target.reset(); eventModal.classList.add('hidden'); renderCalendar(); renderEvents(); updateHomeCalendarAndPet();
+  });
+}
+
+function updateSelectedDateHeader(dateStr) {
+  const [yStr, mStr, dStr] = dateStr.split('-');
+  if (document.getElementById('selected-date-label')) document.getElementById('selected-date-label').textContent = `${Number(yStr)}年${Number(mStr)}月${Number(dStr)}日の予定`;
+}
+
+function renderCalendar() {
+  const bundle = getMyPatientBundle();
+  if (!bundle) return;
+  const year = calendarState.currentDate.getFullYear(), month = calendarState.currentDate.getMonth();
+  document.getElementById('calendar-month-title').textContent = `${year}年 ${month + 1}月`;
+  const grid = document.getElementById('calendar-days-grid');
+  grid.innerHTML = '';
+  const firstDay = new Date(year, month, 1).getDay(), lastDate = new Date(year, month + 1, 0).getDate();
+  for (let i = 0; i < firstDay; i++) { const c = document.createElement('div'); c.className = 'day-cell other-month'; grid.appendChild(c); }
+  for (let d = 1; d <= lastDate; d++) {
+    const cell = document.createElement('div'); cell.className = 'day-cell'; cell.textContent = d;
+    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    if (dateStr === getTodayStr()) cell.classList.add('today');
+    if (dateStr === calendarState.selectedDateStr) cell.classList.add('selected');
+    cell.addEventListener('click', () => { calendarState.selectedDateStr = dateStr; updateSelectedDateHeader(dateStr); renderCalendar(); renderEvents(); });
+    grid.appendChild(cell);
+  }
+}
+
+function renderEvents() {
+  const bundle = getMyPatientBundle();
+  if (!bundle) return;
+  const list = document.getElementById('selected-day-events');
+  list.innerHTML = '';
+  const dayEvents = (bundle.pet.events && bundle.pet.events[calendarState.selectedDateStr]) || [];
+  if (dayEvents.length === 0) { list.innerHTML = '<p class="empty-msg">予定はありません</p>'; return; }
+  dayEvents.forEach((ev, idx) => {
+    const item = document.createElement('div'); item.className = 'event-item';
+    item.innerHTML = `<div><span>${ev.category || ''} ${ev.time ? '[' + ev.time + '] ' : ''}${ev.title}</span></div><button class="delete-event-btn">削除</button>`;
+    item.querySelector('.delete-event-btn').addEventListener('click', () => { updateMyPetData(p => p.events[calendarState.selectedDateStr].splice(idx, 1)); renderCalendar(); renderEvents(); updateHomeCalendarAndPet(); });
+    list.appendChild(item);
+  });
+}
