@@ -6,10 +6,11 @@ const PET_PROFILES_KEY = 'brain_med_patient_pets_v1';
 const DEFAULT_PET_NAME = 'もふもふ';
 
 /* ===================================================
-   スマホ全機種対応・自動画面サイズ調整（レスポンシブ）
+   スマホ全機種対応・上下ブレ防止＆自動画面フィット
 =================================================== */
+let initialViewportHeight = window.innerHeight || 700;
+
 function setupResponsiveViewport() {
-  // 1. viewportメタタグをスマホ最適化設定に自動統一
   let viewportMeta = document.querySelector('meta[name="viewport"]');
   if (!viewportMeta) {
     viewportMeta = document.createElement('meta');
@@ -18,7 +19,6 @@ function setupResponsiveViewport() {
   }
   viewportMeta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
 
-  // 2. どのスマホの画面サイズにも自動フィットするCSSを適用
   if (!document.getElementById('auto-responsive-fit-style')) {
     const style = document.createElement('style');
     style.id = 'auto-responsive-fit-style';
@@ -29,10 +29,11 @@ function setupResponsiveViewport() {
       html, body {
         width: 100%;
         max-width: 100vw;
-        min-height: 100dvh;
+        height: 100%;
         margin: 0;
         padding: 0;
         overflow-x: hidden;
+        overscroll-behavior-y: none;
         -webkit-text-size-adjust: 100%;
       }
       body {
@@ -43,11 +44,10 @@ function setupResponsiveViewport() {
       .app-container, #app, main, .screen {
         width: 100% !important;
         max-width: 520px !important;
-        min-height: 100dvh;
         margin-left: auto !important;
         margin-right: auto !important;
         overflow-x: hidden;
-        padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
       }
       .screen.active {
         display: flex;
@@ -56,7 +56,6 @@ function setupResponsiveViewport() {
       img, canvas, video, svg, input, select, textarea, button {
         max-width: 100%;
       }
-      /* 小さい画面のスマホでも文字やボタンが崩れないよう調整 */
       @media (max-width: 390px) {
         html {
           font-size: 14.5px;
@@ -67,12 +66,6 @@ function setupResponsiveViewport() {
         .gcal-cell, .day-cell {
           font-size: 0.78rem !important;
           padding: 2px !important;
-        }
-      }
-      @media (max-height: 700px) {
-        #pet-character-body {
-          height: 33dvh !important;
-          min-height: 210px !important;
         }
       }
     `;
@@ -438,9 +431,13 @@ function adjustPetScreenLayout() {
     if (nameTextEl) nameTextEl.textContent = `🐹 ${getMyPetName()}`;
   }
 
-  // スマホの画面高さに合わせて自動で伸縮（小さい画面〜大きい画面対応）
+  // 上下にガタつかない固定ピクセル高さを初期画面サイズから算出
+  const fixedRoomHeight = Math.max(245, Math.min(350, Math.round(initialViewportHeight * 0.37)));
   petViewport.style.width = '100%';
-  petViewport.style.height = 'clamp(220px, 38dvh, 380px)';
+  petViewport.style.height = `${fixedRoomHeight}px`;
+  petViewport.style.minHeight = `${fixedRoomHeight}px`;
+  petViewport.style.maxHeight = `${fixedRoomHeight}px`;
+  petViewport.style.overflow = 'hidden';
   petViewport.style.touchAction = 'manipulation';
 }
 
@@ -858,29 +855,31 @@ function buildWoodenRoomScene(scene, isFullRoom) {
   const wallTex = createWoodTexture('#f5deb3', 'rgba(160, 110, 60, 0.16)');
   wallTex.repeat.set(3, 2);
 
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.2, 6.2), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.8 }));
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.2, 6.8), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.8 }));
   floor.position.set(0, -0.1, 0);
   scene.add(floor);
 
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.2, 0.2), new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 }));
-  backWall.position.set(0, 2.0, isFullRoom ? -2.6 : -2.2);
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(8.2, 4.4, 0.2), new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 }));
+  backWall.position.set(0, 2.1, isFullRoom ? -2.75 : -2.2);
   scene.add(backWall);
 
   if (!isFullRoom) {
     return { wheelGroup: null, housePos: new THREE.Vector3(), wheelPos: new THREE.Vector3(), bowlPos: new THREE.Vector3(), waterPos: new THREE.Vector3() };
   }
 
-  const housePos = new THREE.Vector3(-2.1, 0, -1.35);
+  // 木のお家（左奥に配置し、中央の広場を見やすく確保）
+  const housePos = new THREE.Vector3(-2.35, 0, -1.65);
   const houseGroup = new THREE.Group();
   houseGroup.position.copy(housePos);
-  const houseBox = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.05, 1.25), new THREE.MeshStandardMaterial({ color: 0xc68b53 }));
-  houseBox.position.y = 0.525;
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.08, 0.62, 4), new THREE.MeshStandardMaterial({ color: 0x9c6231 }));
-  roof.position.y = 1.35; roof.rotation.y = Math.PI / 4;
+  const houseBox = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.0, 1.2), new THREE.MeshStandardMaterial({ color: 0xc68b53 }));
+  houseBox.position.y = 0.5;
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.6, 4), new THREE.MeshStandardMaterial({ color: 0x9c6231 }));
+  roof.position.y = 1.3; roof.rotation.y = Math.PI / 4;
   houseGroup.add(houseBox, roof);
   scene.add(houseGroup);
 
-  const wheelPos = new THREE.Vector3(1.55, 0, -0.55);
+  // 回し車（右奥〜中段に配置）
+  const wheelPos = new THREE.Vector3(1.95, 0, -0.95);
   const wheelContainer = new THREE.Group();
   wheelContainer.position.copy(wheelPos);
   const standMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b });
@@ -902,14 +901,16 @@ function buildWoodenRoomScene(scene, isFullRoom) {
   wheelContainer.add(wheelGroup);
   scene.add(wheelContainer);
 
-  const bowlPos = new THREE.Vector3(-1.35, 0, 1.15);
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.28, 0.16, 18), new THREE.MeshStandardMaterial({ color: 0xffe066 }));
-  bowl.position.set(bowlPos.x, 0.08, bowlPos.z);
+  // エサ皿（左端に置いてハムスターの体が隠れないようにする）
+  const bowlPos = new THREE.Vector3(-2.35, 0, 0.75);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.15, 18), new THREE.MeshStandardMaterial({ color: 0xffe066 }));
+  bowl.position.set(bowlPos.x, 0.075, bowlPos.z);
   scene.add(bowl);
 
-  const waterPos = new THREE.Vector3(-3.0, 0, 0.4);
-  const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.65, 14), new THREE.MeshStandardMaterial({ color: 0xd0ebff }));
-  bottle.position.set(-3.15, 0.95, 0.4);
+  // 水飲みボトル（左壁側）
+  const waterPos = new THREE.Vector3(-3.1, 0, -0.3);
+  const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.62, 14), new THREE.MeshStandardMaterial({ color: 0xd0ebff }));
+  bottle.position.set(-3.25, 0.92, -0.3);
   scene.add(bottle);
 
   return { wheelGroup, housePos, wheelPos, bowlPos, waterPos };
@@ -938,9 +939,15 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(getCurrentSeasonInfo().lightColor);
 
-      const camera = new THREE.PerspectiveCamera(isFullRoom ? 39 : 31, width / height, 0.1, 50);
-      if (isFullRoom) { camera.position.set(0.05, 2.75, 5.15); camera.lookAt(0, 0.72, -0.25); }
-      else { camera.position.set(0, 1.18, 2.48); camera.lookAt(0, 0.68, 0.12); }
+      // 部屋全体とハムスターの全身がしっかり見えるカメラ位置・角度
+      const camera = new THREE.PerspectiveCamera(isFullRoom ? 44 : 31, width / height, 0.1, 50);
+      if (isFullRoom) {
+        camera.position.set(0.0, 3.65, 5.85);
+        camera.lookAt(0.0, 0.55, -0.35);
+      } else {
+        camera.position.set(0, 1.18, 2.48);
+        camera.lookAt(0, 0.68, 0.12);
+      }
 
       const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setSize(width, height);
@@ -950,7 +957,7 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
       renderer.domElement.style.userSelect = 'none';
       container.appendChild(renderer.domElement);
 
-      scene.add(new THREE.HemisphereLight(0xffffff, 0xd8c3a5, 1.05));
+      scene.add(new THREE.HemisphereLight(0xffffff, 0xd8c3a5, 1.08));
       const dirLight = new THREE.DirectionalLight(0xfff8eb, 0.85);
       dirLight.position.set(3.2, 5.8, 4.5);
       scene.add(dirLight);
@@ -958,11 +965,11 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
       const roomData = buildWoodenRoomScene(scene, isFullRoom);
       const hamster = buildCuteChinchilla3D(createChinchillaFurMaps());
       scene.add(hamster.root);
-      hamster.root.position.set(isFullRoom ? -0.15 : 0, 0, isFullRoom ? 0.35 : 0.15);
+      hamster.root.position.set(isFullRoom ? -0.4 : 0, 0, isFullRoom ? 0.55 : 0.15);
 
       inst = {
         container, scene, camera, renderer, hamster, roomData, isFullRoom, mood, level,
-        aiState: 'walk', aiTimer: 4.5, targetPos: new THREE.Vector3(0.25, 0, 0.55),
+        aiState: 'walk', aiTimer: 3.2, targetPos: new THREE.Vector3(1.15, 0, 0.85),
         pettedTimer: 0, eatTimer: 0, lastLoveUpAt: 0, lastTime: performance.now()
       };
 
@@ -1033,7 +1040,7 @@ function updateHamster3DAnimation(inst, t, dt) {
       h.blushMat.opacity = 0.15;
       h.headGroup.rotation.z = 0;
       inst.aiState = 'walk';
-      inst.aiTimer = 3.5;
+      inst.aiTimer = 3.0;
     }
     return;
   }
@@ -1058,39 +1065,56 @@ function updateHamster3DAnimation(inst, t, dt) {
   h.eyeL.scale.y = 1.0; h.eyeR.scale.y = 1.0;
   h.blushMat.opacity = 0.15;
 
+  // お部屋の中を活発に歩き回るAI行動
   inst.aiTimer -= dt;
   if (inst.aiTimer <= 0) {
-    const states = ['walk', 'wheel', 'look'];
+    const states = ['walk', 'walk', 'walk', 'wheel'];
     inst.aiState = states[Math.floor(Math.random() * states.length)];
-    inst.aiTimer = inst.aiState === 'wheel' ? 7.0 : 4.5;
-    inst.targetPos.set((Math.random() - 0.5) * 2.2, 0, 0.15 + Math.random() * 1.1);
+    inst.aiTimer = inst.aiState === 'wheel' ? 5.5 : 3.2;
+
+    // 今の場所からしっかり離れた次の目的地を選ぶ
+    let nextX = (Math.random() - 0.5) * 3.6;
+    let nextZ = -0.55 + Math.random() * 2.05;
+    if (Math.hypot(nextX - h.root.position.x, nextZ - h.root.position.z) < 1.2) {
+      nextX = h.root.position.x > 0 ? -1.45 : 1.45;
+    }
+    inst.targetPos.set(nextX, 0, nextZ);
   }
 
   if (inst.aiState === 'wheel' && inst.roomData.wheelGroup) {
     const wp = inst.roomData.wheelPos;
-    const dx = (wp.x - 0.05) - h.root.position.x, dz = wp.z - h.root.position.z;
+    const dx = (wp.x - 0.15) - h.root.position.x, dz = wp.z - h.root.position.z;
     const dist = Math.hypot(dx, dz);
-    if (dist > 0.25) {
-      h.root.position.x += (dx / dist) * dt * 1.3;
-      h.root.position.z += (dz / dist) * dt * 1.3;
+    if (dist > 0.28) {
+      h.root.position.x += (dx / dist) * dt * 1.55;
+      h.root.position.z += (dz / dist) * dt * 1.55;
       h.root.rotation.y = Math.atan2(dx, dz);
+      h.root.position.y = Math.abs(Math.sin(t * 16)) * 0.065;
+      h.root.rotation.z = Math.sin(t * 16) * 0.05;
     } else {
       h.root.rotation.y = 0;
-      inst.roomData.wheelGroup.rotation.x += dt * 4.4;
-      h.root.position.y = 0.22 + Math.abs(Math.sin(t * 18)) * 0.05;
+      h.root.rotation.z = 0;
+      inst.roomData.wheelGroup.rotation.x += dt * 5.2;
+      h.root.position.y = 0.22 + Math.abs(Math.sin(t * 20)) * 0.06;
     }
   } else {
     const dx = inst.targetPos.x - h.root.position.x, dz = inst.targetPos.z - h.root.position.z;
     const dist = Math.hypot(dx, dz);
-    if (dist > 0.15) {
-      h.root.position.x += (dx / dist) * dt * 0.95;
-      h.root.position.z += (dz / dist) * dt * 0.95;
+    if (dist > 0.14) {
+      // トコトコ元気よく歩く動き（体の上下バウンド＋左右の揺れ）
+      h.root.position.x += (dx / dist) * dt * 1.48;
+      h.root.position.z += (dz / dist) * dt * 1.48;
       h.root.rotation.y = Math.atan2(dx, dz);
-      h.root.position.y = Math.abs(Math.sin(t * 12)) * 0.035;
+      h.root.position.y = Math.abs(Math.sin(t * 15)) * 0.065;
+      h.root.rotation.z = Math.sin(t * 15) * 0.05;
+      h.headGroup.rotation.y = Math.sin(t * 8) * 0.12;
     } else {
       h.root.position.y = 0;
-      h.headGroup.rotation.y = Math.sin(t * 2.2) * 0.38;
-      h.headGroup.rotation.z = Math.sin(t * 1.7) * 0.08;
+      h.root.rotation.z = 0;
+      h.headGroup.rotation.y = Math.sin(t * 3.0) * 0.42;
+      h.headGroup.rotation.z = Math.sin(t * 2.2) * 0.08;
+      // 目的地に着いたらすぐ次の場所へ移動開始
+      if (inst.aiTimer > 0.8) inst.aiTimer = 0.8;
     }
   }
 }
@@ -1101,6 +1125,7 @@ let calendarState = { currentDate: new Date(), selectedDateStr: getTodayStr() };
 let homeCalState = { currentDate: new Date(), selectedDateStr: getTodayStr() };
 
 document.addEventListener('DOMContentLoaded', () => {
+  initialViewportHeight = window.innerHeight || 700;
   setupResponsiveViewport();
   initNavigation();
   initIdLoginGate();
@@ -1136,9 +1161,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-// スマホの回転やブラウザバー変化時に3D画面とレイアウトを自動再調整
-window.addEventListener('resize', () => {
-  adjustPetScreenLayout();
+// 画面の向き（縦・横）が変わった時だけ高さを再計算（スクロール時の上下ブレ防止）
+window.addEventListener('orientationchange', () => {
+  setTimeout(() => {
+    initialViewportHeight = window.innerHeight || 700;
+    adjustPetScreenLayout();
+  }, 200);
 });
 
 window.addEventListener('storage', (e) => {
@@ -1356,6 +1384,7 @@ function initNavigation() {
       if (targetId === 'screen-id-login') return;
       stopPatientQrScanner();
       showScreen(targetId);
+      window.scrollTo(0, 0);
       if (targetId === 'screen-home') updateHomeCalendarAndPet();
       else if (targetId === 'screen-med') renderPatientData();
       else if (targetId === 'screen-calendar') {
@@ -1697,7 +1726,8 @@ function checkAnswer() {
   if (userValStr === '') return;
   calcState.isChecking = true;
   const isCorrect = (parseInt(userValStr, 10) === calcState.currentQuestion.ans);
-  const reward = calcState.selectedDiff === 'mid' ? 2 : (calcState.selectedDiff === 'hard' ? 4 : 1);
+  // かんたん: 1コイン / ふつう: 2コイン / むずかしい: 3コイン
+  const reward = calcState.selectedDiff === 'mid' ? 2 : (calcState.selectedDiff === 'hard' ? 3 : 1);
   const feedbackEl = document.getElementById('calc-feedback');
   if (feedbackEl) {
     feedbackEl.classList.remove('hidden', 'correct', 'wrong');
