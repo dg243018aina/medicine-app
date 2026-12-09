@@ -5,6 +5,83 @@ const BOUND_PATIENT_ID_KEY = 'patient_app_locked_id_v1';
 const PET_PROFILES_KEY = 'brain_med_patient_pets_v1';
 const DEFAULT_PET_NAME = 'もふもふ';
 
+/* ===================================================
+   スマホ全機種対応・自動画面サイズ調整（レスポンシブ）
+=================================================== */
+function setupResponsiveViewport() {
+  // 1. viewportメタタグをスマホ最適化設定に自動統一
+  let viewportMeta = document.querySelector('meta[name="viewport"]');
+  if (!viewportMeta) {
+    viewportMeta = document.createElement('meta');
+    viewportMeta.name = 'viewport';
+    document.head.appendChild(viewportMeta);
+  }
+  viewportMeta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
+
+  // 2. どのスマホの画面サイズにも自動フィットするCSSを適用
+  if (!document.getElementById('auto-responsive-fit-style')) {
+    const style = document.createElement('style');
+    style.id = 'auto-responsive-fit-style';
+    style.textContent = `
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+      html, body {
+        width: 100%;
+        max-width: 100vw;
+        min-height: 100dvh;
+        margin: 0;
+        padding: 0;
+        overflow-x: hidden;
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .app-container, #app, main, .screen {
+        width: 100% !important;
+        max-width: 520px !important;
+        min-height: 100dvh;
+        margin-left: auto !important;
+        margin-right: auto !important;
+        overflow-x: hidden;
+        padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      }
+      .screen.active {
+        display: flex;
+        flex-direction: column;
+      }
+      img, canvas, video, svg, input, select, textarea, button {
+        max-width: 100%;
+      }
+      /* 小さい画面のスマホでも文字やボタンが崩れないよう調整 */
+      @media (max-width: 390px) {
+        html {
+          font-size: 14.5px;
+        }
+        .nav-grid, .food-grid, .calc-op-grid, .calc-diff-grid {
+          gap: 6px !important;
+        }
+        .gcal-cell, .day-cell {
+          font-size: 0.78rem !important;
+          padding: 2px !important;
+        }
+      }
+      @media (max-height: 700px) {
+        #pet-character-body {
+          height: 33dvh !important;
+          min-height: 210px !important;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+}
+
+setupResponsiveViewport();
+
 const fallbackSharedData = {
   currentPatientId: '1001',
   patients: [
@@ -258,20 +335,15 @@ function promptRenamePet() {
   updateHomeCalendarAndPet();
 }
 
-/* ハムスター画面のレイアウト調整：
-   1. 「お散歩中」などの状態文字の代わりに、ハムスターの名前＋「✏️ 名前をつける」を配置
-   2. 「指で撫でると喜ぶよ」は「赤ちゃんハム」の横に配置
-   3. ハムスターのお部屋を大きく確保し、下の余白を埋める */
 function adjustPetScreenLayout() {
   const petScreen = document.getElementById('screen-pet');
   const petViewport = document.getElementById('pet-character-body');
   if (!petScreen || !petViewport) return;
 
-  // 以前の上部別バーが残っていれば削除
   const oldTopBar = document.getElementById('pet-name-top-bar');
   if (oldTopBar) oldTopBar.remove();
 
-  // 1. 「指で撫でると喜ぶよ」を「赤ちゃんハム」の横に配置
+  // 「指で撫でると喜ぶよ」を「赤ちゃんハム」の横に配置
   if (!petScreen.dataset.hintMoved) {
     const allNodes = Array.from(petScreen.querySelectorAll('p, div, span, small'));
     const hintEl = allNodes.find(el =>
@@ -306,7 +378,7 @@ function adjustPetScreenLayout() {
     }
   }
 
-  // 2. 「お散歩中」などの文字が表示されていた場所（#pet-action-state）を名前表示欄に置き換え
+  // 状態文字の場所にハムスターの名前＋「✏️ 名前をつける」を配置
   let nameSlot = document.getElementById('pet-action-state');
   if (!nameSlot && petViewport.parentElement) {
     nameSlot = document.createElement('div');
@@ -327,7 +399,7 @@ function adjustPetScreenLayout() {
       'border:2px solid #fcc419',
       'border-radius:999px',
       'width:fit-content',
-      'max-width:95%',
+      'max-width:96%',
       'box-sizing:border-box'
     ].join(';');
 
@@ -335,7 +407,7 @@ function adjustPetScreenLayout() {
       nameSlot.innerHTML = '';
       const nameLabel = document.createElement('span');
       nameLabel.id = 'pet-custom-name-text';
-      nameLabel.style.cssText = 'font-size:1.15rem; font-weight:900; color:#5c3c00; letter-spacing:0.03em;';
+      nameLabel.style.cssText = 'font-size:1.1rem; font-weight:900; color:#5c3c00; letter-spacing:0.03em;';
 
       const renameBtn = document.createElement('button');
       renameBtn.type = 'button';
@@ -347,7 +419,7 @@ function adjustPetScreenLayout() {
         'border:none',
         'border-radius:999px',
         'padding:4px 12px',
-        'font-size:0.86rem',
+        'font-size:0.85rem',
         'font-weight:800',
         'cursor:pointer',
         'white-space:nowrap',
@@ -366,11 +438,9 @@ function adjustPetScreenLayout() {
     if (nameTextEl) nameTextEl.textContent = `🐹 ${getMyPetName()}`;
   }
 
-  // 3. ハムスターの動くエリアを大きくして下の余白を活用
+  // スマホの画面高さに合わせて自動で伸縮（小さい画面〜大きい画面対応）
   petViewport.style.width = '100%';
-  petViewport.style.minHeight = '310px';
-  petViewport.style.height = '42vh';
-  petViewport.style.maxHeight = '400px';
+  petViewport.style.height = 'clamp(220px, 38dvh, 380px)';
   petViewport.style.touchAction = 'manipulation';
 }
 
@@ -862,13 +932,12 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
 
     if (!inst) {
       container.innerHTML = '';
-      const width = container.clientWidth || (isFullRoom ? 380 : 120);
-      const height = container.clientHeight || (isFullRoom ? 320 : 120);
+      const width = container.clientWidth || (isFullRoom ? 360 : 120);
+      const height = container.clientHeight || (isFullRoom ? 300 : 120);
 
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(getCurrentSeasonInfo().lightColor);
 
-      // カメラをもう少し後ろに引いて、ハムスターとお部屋全体にゆとりを持たせる
       const camera = new THREE.PerspectiveCamera(isFullRoom ? 39 : 31, width / height, 0.1, 50);
       if (isFullRoom) { camera.position.set(0.05, 2.75, 5.15); camera.lookAt(0, 0.72, -0.25); }
       else { camera.position.set(0, 1.18, 2.48); camera.lookAt(0, 0.68, 0.12); }
@@ -903,7 +972,6 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
           inst.aiState = 'petted';
           inst.pettedTimer = 3.2;
 
-          // なつき度はゆっくり上昇（15秒に1回、+1ずつ）
           const nowMs = Date.now();
           if (nowMs - inst.lastLoveUpAt >= 15000) {
             inst.lastLoveUpAt = nowMs;
@@ -1033,6 +1101,7 @@ let calendarState = { currentDate: new Date(), selectedDateStr: getTodayStr() };
 let homeCalState = { currentDate: new Date(), selectedDateStr: getTodayStr() };
 
 document.addEventListener('DOMContentLoaded', () => {
+  setupResponsiveViewport();
   initNavigation();
   initIdLoginGate();
   initHomeGoogleCalendar();
@@ -1065,6 +1134,11 @@ document.addEventListener('DOMContentLoaded', () => {
   } else {
     showScreen('screen-id-login');
   }
+});
+
+// スマホの回転やブラウザバー変化時に3D画面とレイアウトを自動再調整
+window.addEventListener('resize', () => {
+  adjustPetScreenLayout();
 });
 
 window.addEventListener('storage', (e) => {
