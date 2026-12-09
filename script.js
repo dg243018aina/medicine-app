@@ -244,8 +244,8 @@ function promptRenamePet() {
   const bundle = getMyPatientBundle();
   if (!bundle) return;
   const currentName = getMyPetName();
-  const input = prompt('ハムスターの名前を入力してください（10文字まで）:', currentName);
-  if (input === null) return; // キャンセル時は何もしない
+  const input = prompt('ハムスターの新しい名前を入力してください（10文字まで）:', currentName);
+  if (input === null) return;
   const trimmed = input.trim().slice(0, 10);
   if (!trimmed) {
     alert('名前を入力してください。');
@@ -258,32 +258,75 @@ function promptRenamePet() {
   updateHomeCalendarAndPet();
 }
 
-function ensurePetNameInlineBadge() {
-  if (document.getElementById('pet-custom-name-badge')) return;
-  const levelEl = document.getElementById('pet-level');
-  if (!levelEl || !levelEl.parentElement) return;
+/* 高齢者でも分かりやすく常時表示される名前バー（ハムスターのすぐ上に配置） */
+function ensurePetNameHeaderBar() {
+  const petViewport = document.getElementById('pet-character-body');
+  if (!petViewport || !petViewport.parentElement) return;
 
-  const wrapper = document.createElement('span');
-  wrapper.id = 'pet-custom-name-badge';
-  wrapper.style.cssText = 'display:inline-flex; align-items:center; gap:4px; margin-left:8px; padding:2px 8px; background:#fff3bf; border:1px solid #ffd43b; border-radius:999px; font-size:0.85rem; font-weight:700; color:#5c3c00; vertical-align:middle;';
+  let bar = document.getElementById('pet-name-top-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'pet-name-top-bar';
+    bar.style.cssText = [
+      'display:flex',
+      'align-items:center',
+      'justify-content:space-between',
+      'gap:8px',
+      'background:#fff9db',
+      'border:2px solid #fcc419',
+      'border-radius:14px',
+      'padding:8px 14px',
+      'margin:0 auto 8px auto',
+      'width:100%',
+      'box-sizing:border-box',
+      'box-shadow:0 2px 6px rgba(0,0,0,0.06)'
+    ].join(';');
 
-  const nameSpan = document.createElement('span');
-  nameSpan.id = 'pet-custom-name-text';
-  nameSpan.textContent = getMyPetName();
+    const leftBox = document.createElement('div');
+    leftBox.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
 
-  const editBtn = document.createElement('button');
-  editBtn.type = 'button';
-  editBtn.title = '名前を変更';
-  editBtn.textContent = '✏️';
-  editBtn.style.cssText = 'border:none; background:transparent; cursor:pointer; font-size:0.82rem; padding:0 2px; line-height:1;';
-  editBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    promptRenamePet();
-  });
+    const labelTag = document.createElement('span');
+    labelTag.textContent = '🐹 おなまえ：';
+    labelTag.style.cssText = 'font-size:0.95rem; font-weight:700; color:#7c4d00;';
 
-  wrapper.appendChild(nameSpan);
-  wrapper.appendChild(editBtn);
-  levelEl.parentElement.appendChild(wrapper);
+    const nameText = document.createElement('strong');
+    nameText.id = 'pet-custom-name-text';
+    nameText.style.cssText = 'font-size:1.3rem; font-weight:900; color:#2b2b2b; letter-spacing:0.03em;';
+    nameText.textContent = getMyPetName();
+
+    leftBox.appendChild(labelTag);
+    leftBox.appendChild(nameText);
+
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.id = 'pet-rename-action-btn';
+    renameBtn.textContent = '✏️ 名前をつける';
+    renameBtn.style.cssText = [
+      'background:#ff922b',
+      'color:#ffffff',
+      'border:none',
+      'border-radius:10px',
+      'padding:8px 14px',
+      'font-size:0.98rem',
+      'font-weight:800',
+      'cursor:pointer',
+      'white-space:nowrap',
+      'box-shadow:0 2px 4px rgba(217,72,15,0.25)'
+    ].join(';');
+    renameBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      promptRenamePet();
+    });
+
+    bar.appendChild(leftBox);
+    bar.appendChild(renameBtn);
+
+    // 3Dハムスターの表示枠（pet-character-body）のすぐ上に挿入して常時表示
+    petViewport.parentElement.insertBefore(bar, petViewport);
+  }
+
+  const nameTextEl = document.getElementById('pet-custom-name-text');
+  if (nameTextEl) nameTextEl.textContent = getMyPetName();
 }
 
 const TIME_SLOTS = ['朝', '昼', '夕'];
@@ -1379,7 +1422,6 @@ function initPetSystem() {
           p.love = Math.min(100, (p.love || 0) + loveGain);
           p.exp = (p.exp || 0) + expGain;
           p.level = Math.floor(p.exp / 30) + 1;
-          // ※ p.name は上書きせずそのまま保持される
         });
         triggerTempPetMood('eating', 4200);
         updatePetDisplay();
@@ -1418,11 +1460,8 @@ function updatePetDisplay() {
   if (!bundle) return;
   const { pet } = bundle;
   const level = pet.level || 1;
-  const petName = getMyPetName();
 
-  ensurePetNameInlineBadge();
-  const customNameTextEl = document.getElementById('pet-custom-name-text');
-  if (customNameTextEl) customNameTextEl.textContent = petName;
+  ensurePetNameHeaderBar();
 
   if (document.getElementById('coin-count')) document.getElementById('coin-count').textContent = pet.coins || 0;
   if (document.getElementById('pet-love')) document.getElementById('pet-love').textContent = pet.love || 0;
