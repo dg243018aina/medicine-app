@@ -3,6 +3,7 @@ const GROQ_API_KEY = "";
 const SHARED_STORAGE_KEY = 'brain_med_app_data';
 const BOUND_PATIENT_ID_KEY = 'patient_app_locked_id_v1';
 const PET_PROFILES_KEY = 'brain_med_patient_pets_v1';
+const DEFAULT_PET_NAME = 'もふもふ';
 
 const fallbackSharedData = {
   currentPatientId: '1001',
@@ -180,7 +181,16 @@ function lockPatientId(patientId) {
 }
 
 function createDefaultPetData() {
-  return { coins: 11, love: 0, exp: 0, level: 1, medTakenDate: "", intakeLogs: {}, events: {} };
+  return {
+    name: DEFAULT_PET_NAME,
+    coins: 11,
+    love: 0,
+    exp: 0,
+    level: 1,
+    medTakenDate: "",
+    intakeLogs: {},
+    events: {}
+  };
 }
 
 function loadAllPetProfiles() {
@@ -206,6 +216,10 @@ function getMyPatientBundle() {
     saveAllPetProfiles(profiles);
   }
   if (!profiles[key].intakeLogs) profiles[key].intakeLogs = {};
+  if (!profiles[key].name || !String(profiles[key].name).trim()) {
+    profiles[key].name = DEFAULT_PET_NAME;
+    saveAllPetProfiles(profiles);
+  }
   return { patient, pet: profiles[key] };
 }
 
@@ -216,8 +230,60 @@ function updateMyPetData(updaterFn) {
   const key = String(bundle.patient.id);
   if (!profiles[key]) profiles[key] = createDefaultPetData();
   if (!profiles[key].intakeLogs) profiles[key].intakeLogs = {};
+  if (!profiles[key].name) profiles[key].name = DEFAULT_PET_NAME;
   updaterFn(profiles[key]);
   saveAllPetProfiles(profiles);
+}
+
+function getMyPetName() {
+  const bundle = getMyPatientBundle();
+  return (bundle && bundle.pet && bundle.pet.name) ? bundle.pet.name : DEFAULT_PET_NAME;
+}
+
+function promptRenamePet() {
+  const bundle = getMyPatientBundle();
+  if (!bundle) return;
+  const currentName = getMyPetName();
+  const input = prompt('ハムスターの名前を入力してください（10文字まで）:', currentName);
+  if (input === null) return; // キャンセル時は何もしない
+  const trimmed = input.trim().slice(0, 10);
+  if (!trimmed) {
+    alert('名前を入力してください。');
+    return;
+  }
+  updateMyPetData(p => {
+    p.name = trimmed;
+  });
+  updatePetDisplay();
+  updateHomeCalendarAndPet();
+}
+
+function ensurePetNameInlineBadge() {
+  if (document.getElementById('pet-custom-name-badge')) return;
+  const levelEl = document.getElementById('pet-level');
+  if (!levelEl || !levelEl.parentElement) return;
+
+  const wrapper = document.createElement('span');
+  wrapper.id = 'pet-custom-name-badge';
+  wrapper.style.cssText = 'display:inline-flex; align-items:center; gap:4px; margin-left:8px; padding:2px 8px; background:#fff3bf; border:1px solid #ffd43b; border-radius:999px; font-size:0.85rem; font-weight:700; color:#5c3c00; vertical-align:middle;';
+
+  const nameSpan = document.createElement('span');
+  nameSpan.id = 'pet-custom-name-text';
+  nameSpan.textContent = getMyPetName();
+
+  const editBtn = document.createElement('button');
+  editBtn.type = 'button';
+  editBtn.title = '名前を変更';
+  editBtn.textContent = '✏️';
+  editBtn.style.cssText = 'border:none; background:transparent; cursor:pointer; font-size:0.82rem; padding:0 2px; line-height:1;';
+  editBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    promptRenamePet();
+  });
+
+  wrapper.appendChild(nameSpan);
+  wrapper.appendChild(editBtn);
+  levelEl.parentElement.appendChild(wrapper);
 }
 
 const TIME_SLOTS = ['朝', '昼', '夕'];
@@ -391,8 +457,7 @@ function startAlarmWatcher() {
 }
 
 /* ===================================================
-   もふもふチンチラ風・激かわ3Dモデル ＆ 木のお部屋
-   （完全オリジナルプロシージャル生成・著作権フリー）
+   もふもふチンチラ風・3Dモデル ＆ 木のお部屋
 =================================================== */
 const hamster3DInstances = {};
 
@@ -412,7 +477,6 @@ function createChinchillaFurMaps() {
   bumpCanvas.width = 512; bumpCanvas.height = 512;
   const bctx = bumpCanvas.getContext('2d');
 
-  // チンチラ風の優しいシルバーグレー〜パールホワイトのグラデーション
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
   grad.addColorStop(0, '#7c828d');
   grad.addColorStop(0.45, '#9ea5b1');
@@ -424,7 +488,6 @@ function createChinchillaFurMaps() {
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, 512, 512);
 
-  // ふわふわの繊細な毛並みストローク
   for (let i = 0; i < 12000; i++) {
     const x = Math.random() * 512, y = Math.random() * 512;
     const len = 4 + Math.random() * 7, sway = (Math.random() - 0.5) * 2.5;
@@ -499,19 +562,16 @@ function buildCuteChinchilla3D(furMaps) {
   const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const whiskerMat = new THREE.MeshBasicMaterial({ color: 0xf8f9fa });
 
-  // 1. ころんと丸いもふもふの体
   const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.62, 32, 26), silverFurMat);
   bodyMesh.scale.set(1.06, 0.96, 1.15);
   bodyMesh.position.set(0, 0.54, -0.10);
   root.add(bodyMesh);
 
-  // ふわふわの白いお腹
   const bellyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.52, 24, 20), whiteFluffMat);
   bellyMesh.scale.set(0.96, 0.85, 1.05);
   bellyMesh.position.set(0, 0.42, 0.04);
   root.add(bellyMesh);
 
-  // 2. 大きめで愛らしい頭部グループ
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.78, 0.46);
   root.add(headGroup);
@@ -520,7 +580,6 @@ function buildCuteChinchilla3D(furMaps) {
   headMesh.scale.set(1.12, 0.98, 1.02);
   headGroup.add(headMesh);
 
-  // ぷっくりした白いほっぺ（チンチラらしい丸い口元）
   const cheekGeo = new THREE.SphereGeometry(0.25, 20, 18);
   const cheekL = new THREE.Mesh(cheekGeo, whiteFluffMat);
   cheekL.scale.set(1.22, 0.96, 1.04);
@@ -531,7 +590,6 @@ function buildCuteChinchilla3D(furMaps) {
   cheekR.position.set(0.26, -0.11, 0.30);
   headGroup.add(cheekL, cheekR);
 
-  // なでた時にふわっと赤くなるほっぺチーク
   const blushGeo = new THREE.SphereGeometry(0.11, 14, 14);
   const blushL = new THREE.Mesh(blushGeo, blushMat);
   blushL.scale.set(1.3, 0.7, 0.5);
@@ -541,7 +599,6 @@ function buildCuteChinchilla3D(furMaps) {
   blushR.position.set(0.34, -0.05, 0.43);
   headGroup.add(blushL, blushR);
 
-  // ちょこんとした白いお鼻まわり＆ピンクのお鼻
   const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.19, 18, 16), whiteFluffMat);
   muzzle.scale.set(1.18, 0.88, 1.05);
   muzzle.position.set(0, -0.11, 0.43);
@@ -552,7 +609,6 @@ function buildCuteChinchilla3D(furMaps) {
   nose.position.set(0, -0.05, 0.59);
   headGroup.add(nose);
 
-  // 3. くりっと大きな黒い瞳（ダブルハイライトでキラキラに）
   const eyeGeo = new THREE.SphereGeometry(0.112, 20, 20);
   const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
   eyeL.position.set(-0.23, 0.08, 0.43);
@@ -560,7 +616,6 @@ function buildCuteChinchilla3D(furMaps) {
   eyeR.position.set(0.23, 0.08, 0.43);
   headGroup.add(eyeL, eyeR);
 
-  // メインの大きな白い光＋サブの小さな光
   const hlBigGeo = new THREE.SphereGeometry(0.036, 10, 10);
   const hlSmallGeo = new THREE.SphereGeometry(0.018, 8, 8);
 
@@ -575,7 +630,6 @@ function buildCuteChinchilla3D(furMaps) {
   hlR2.position.set(0.21, 0.055, 0.522);
   headGroup.add(hlL1, hlL2, hlR1, hlR2);
 
-  // 4. チンチラらしい大きくて丸い立ち耳
   const earOuterGeo = new THREE.SphereGeometry(0.21, 20, 18);
   earOuterGeo.scale(0.88, 1.18, 0.34);
   const earInnerGeo = new THREE.SphereGeometry(0.15, 16, 14);
@@ -598,7 +652,6 @@ function buildCuteChinchilla3D(furMaps) {
   earR.rotation.set(-0.12, 0.22, -0.38);
   headGroup.add(earL, earR);
 
-  // 5. チャームポイントの長いおひげ（左右3本ずつ）
   const whiskerGeo = new THREE.CylinderGeometry(0.005, 0.002, 0.48, 6);
   whiskerGeo.rotateZ(Math.PI / 2);
   [-1, 1].forEach(side => {
@@ -611,7 +664,6 @@ function buildCuteChinchilla3D(furMaps) {
     });
   });
 
-  // 6. ふわふわの大きなしっぽ（チンチラの特徴）
   const tailGroup = new THREE.Group();
   tailGroup.position.set(0, 0.42, -0.72);
   const tailMain = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), silverFurMat);
@@ -621,7 +673,6 @@ function buildCuteChinchilla3D(furMaps) {
   tailGroup.add(tailMain, tailTip);
   root.add(tailGroup);
 
-  // 7. ちょこんとした可愛い手足
   const pawGeo = new THREE.SphereGeometry(0.115, 16, 14);
   pawGeo.scale(0.95, 0.72, 1.25);
   const pawFL = new THREE.Mesh(pawGeo, pinkMat); pawFL.position.set(-0.26, 0.11, 0.34);
@@ -630,7 +681,6 @@ function buildCuteChinchilla3D(furMaps) {
   const pawBR = new THREE.Mesh(pawGeo, pinkMat); pawBR.position.set(0.30, 0.11, -0.40);
   root.add(pawFL, pawFR, pawBL, pawBR);
 
-  // おやつ＆ハート演出
   const foodProp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), new THREE.MeshStandardMaterial({ color: 0xf4a261 }));
   foodProp.scale.set(0.85, 1.15, 0.7);
   foodProp.position.set(0, 0.38, 0.64);
@@ -767,7 +817,7 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
           inst.aiState = 'petted';
           inst.pettedTimer = 3.0;
           const stateBadge = document.getElementById('pet-action-state');
-          if (stateBadge) stateBadge.textContent = '💕 なでられてウットリ中';
+          if (stateBadge) stateBadge.textContent = `💕 ${getMyPetName()}がなでられてウットリ中`;
           updateMyPetData(p => { p.love = Math.min(100, (p.love || 0) + 1); });
           const loveEl = document.getElementById('pet-love');
           const bundle = getMyPatientBundle();
@@ -804,8 +854,8 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
 function updateHamster3DAnimation(inst, t, dt) {
   const h = inst.hamster;
   const stateBadge = document.getElementById('pet-action-state');
+  const petName = getMyPetName();
 
-  // 耳としっぽの可愛い揺れ
   h.earL.rotation.z = 0.38 + Math.sin(t * 3.2) * 0.06;
   h.earR.rotation.z = -0.38 - Math.sin(t * 3.2) * 0.06;
   h.tailGroup.rotation.y = Math.sin(t * 4.0) * 0.18;
@@ -818,7 +868,6 @@ function updateHamster3DAnimation(inst, t, dt) {
     return;
   }
 
-  // なでられている時のウットリ反応
   if (inst.pettedTimer > 0) {
     inst.pettedTimer -= dt;
     h.heartProp.visible = true;
@@ -835,10 +884,9 @@ function updateHamster3DAnimation(inst, t, dt) {
     return;
   }
 
-  // おやつを食べている反応
   if (inst.eatTimer > 0) {
     inst.eatTimer -= dt;
-    if (stateBadge) stateBadge.textContent = '🌻 もぐもぐおやつタイム中！';
+    if (stateBadge) stateBadge.textContent = `🌻 ${petName}がもぐもぐおやつタイム中！`;
     h.foodProp.visible = true;
     h.blushMat.opacity = 0.55;
     h.cheekL.scale.set(1.36, 1.06, 1.12);
@@ -871,18 +919,18 @@ function updateHamster3DAnimation(inst, t, dt) {
     const dx = (wp.x - 0.05) - h.root.position.x, dz = wp.z - h.root.position.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 0.25) {
-      if (stateBadge) stateBadge.textContent = '🏃 回し車へ向かっています';
+      if (stateBadge) stateBadge.textContent = `🏃 ${petName}が回し車へ向かっています`;
       h.root.position.x += (dx / dist) * dt * 1.3;
       h.root.position.z += (dz / dist) * dt * 1.3;
       h.root.rotation.y = Math.atan2(dx, dz);
     } else {
-      if (stateBadge) stateBadge.textContent = '🎡 回し車で元気にダッシュ中！';
+      if (stateBadge) stateBadge.textContent = `🎡 ${petName}が回し車で元気にダッシュ中！`;
       h.root.rotation.y = 0;
       inst.roomData.wheelGroup.rotation.x += dt * 4.4;
       h.root.position.y = 0.22 + Math.abs(Math.sin(t * 18)) * 0.05;
     }
   } else {
-    if (stateBadge) stateBadge.textContent = '🐾 木のお部屋をお散歩中';
+    if (stateBadge) stateBadge.textContent = `🐾 ${petName}がお部屋をお散歩中`;
     const dx = inst.targetPos.x - h.root.position.x, dz = inst.targetPos.z - h.root.position.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 0.15) {
@@ -1261,6 +1309,7 @@ function updateHomePetSpeechForDate(dateStr) {
   const speechEl = document.getElementById('home-pet-speech');
   if (!speechEl) return;
 
+  const petName = getMyPetName();
   const todayStr = getTodayStr();
   const events = (bundle.pet.events && bundle.pet.events[dateStr]) || [];
   const eventNames = events.map(ev => `${ev.category || ''}${ev.time ? ev.time + ' ' : ''}${ev.title}`).join('・');
@@ -1280,10 +1329,10 @@ function updateHomePetSpeechForDate(dateStr) {
       message = `${holidayPrefix}次は${untakenSlots[0]}のお薬（${nextInfo.alarmTime}頃）だよチュ！スタンプカードも見てね！`;
       homeMood = 'worried';
     } else if (events.length > 0) {
-      message = `${holidayPrefix}今日の予定は「${eventNames}」だよチュ！お薬スタンプもバッチリだね！`;
+      message = `${holidayPrefix}今日の予定は「${eventNames}」だよチュ！${petName}も応援してるよ！`;
       homeMood = 'wink';
     } else {
-      message = `${holidayPrefix}今日のお薬スタンプは全部バッチリだね！ゆっくり過ごそうチュ！`;
+      message = `${holidayPrefix}今日のお薬スタンプは全部バッチリだね！${petName}とゆっくり過ごそうチュ！`;
       homeMood = 'wink';
     }
   } else {
@@ -1330,10 +1379,11 @@ function initPetSystem() {
           p.love = Math.min(100, (p.love || 0) + loveGain);
           p.exp = (p.exp || 0) + expGain;
           p.level = Math.floor(p.exp / 30) + 1;
+          // ※ p.name は上書きせずそのまま保持される
         });
         triggerTempPetMood('eating', 4200);
         updatePetDisplay();
-        alert(`もふもふちゃんに${foodName}をあげました！喜んで食べています！`);
+        alert(`${getMyPetName()}に${foodName}をあげました！喜んで食べています！`);
       } else {
         alert('コインが足りません！計算をしてコインを集めましょう。');
       }
@@ -1348,7 +1398,7 @@ function initPetSystem() {
       if (!text) return;
       appendChatBubble(text, 'user');
       input.value = '';
-      appendChatBubble(`「${text}」って教えてくれてありがとうチュ！とっても嬉しいのだ！`, 'pet');
+      appendChatBubble(`「${text}」って教えてくれてありがとうチュ！${getMyPetName()}、とっても嬉しいのだ！`, 'pet');
       triggerTempPetMood('wink', 2500);
     };
     sendBtn.addEventListener('click', sendMessage);
@@ -1368,6 +1418,12 @@ function updatePetDisplay() {
   if (!bundle) return;
   const { pet } = bundle;
   const level = pet.level || 1;
+  const petName = getMyPetName();
+
+  ensurePetNameInlineBadge();
+  const customNameTextEl = document.getElementById('pet-custom-name-text');
+  if (customNameTextEl) customNameTextEl.textContent = petName;
+
   if (document.getElementById('coin-count')) document.getElementById('coin-count').textContent = pet.coins || 0;
   if (document.getElementById('pet-love')) document.getElementById('pet-love').textContent = pet.love || 0;
   if (document.getElementById('pet-level')) document.getElementById('pet-level').textContent = level;
@@ -1395,7 +1451,7 @@ function appendChatBubble(text, sender) {
 }
 
 /* ===================================================
-   脳トレ計算システム（難易度ごとの差を明確化）
+   脳トレ計算システム
 =================================================== */
 function initCalcSystem() {
   const menu = document.getElementById('calc-menu');
@@ -1452,70 +1508,27 @@ function randInt(min, max) {
 function generateQuestion() {
   let a = 1, b = 1, ans = 2;
   const op = calcState.selectedOp;
-  const diff = calcState.selectedDiff; // 'easy' | 'mid' | 'hard'
+  const diff = calcState.selectedDiff;
 
   if (op === '+') {
-    if (diff === 'easy') {
-      // かんたん：1桁どうし（1〜9 + 1〜9）
-      a = randInt(1, 9);
-      b = randInt(1, 9);
-    } else if (diff === 'mid') {
-      // ふつう：2桁どうしの繰り上がりあり（15〜58 + 16〜49）
-      a = randInt(15, 58);
-      b = randInt(16, 49);
-    } else {
-      // むずかしい：3桁＋2〜3桁のしっかり計算（115〜380 + 48〜265）
-      a = randInt(115, 380);
-      b = randInt(48, 265);
-    }
+    if (diff === 'easy') { a = randInt(1, 9); b = randInt(1, 9); }
+    else if (diff === 'mid') { a = randInt(15, 58); b = randInt(16, 49); }
+    else { a = randInt(115, 380); b = randInt(48, 265); }
     ans = a + b;
   } else if (op === '-') {
-    if (diff === 'easy') {
-      // かんたん：1桁〜18までのやさしい引き算
-      a = randInt(4, 15);
-      b = randInt(1, Math.min(9, a - 1));
-    } else if (diff === 'mid') {
-      // ふつう：2桁どうしの繰り下がり引き算（42〜95 - 14〜39）
-      a = randInt(42, 95);
-      b = randInt(14, 39);
-    } else {
-      // むずかしい：3桁の引き算（210〜540 - 65〜198）
-      a = randInt(210, 540);
-      b = randInt(65, 198);
-    }
+    if (diff === 'easy') { a = randInt(4, 15); b = randInt(1, Math.min(9, a - 1)); }
+    else if (diff === 'mid') { a = randInt(42, 95); b = randInt(14, 39); }
+    else { a = randInt(210, 540); b = randInt(65, 198); }
     ans = a - b;
   } else if (op === '*') {
-    if (diff === 'easy') {
-      // かんたん：九九の範囲（2〜9 × 2〜9）
-      a = randInt(2, 9);
-      b = randInt(2, 9);
-    } else if (diff === 'mid') {
-      // ふつう：2桁 × 1桁（12〜24 × 3〜8）
-      a = randInt(12, 24);
-      b = randInt(3, 8);
-    } else {
-      // むずかしい：2桁 × 2桁（12〜28 × 11〜19）
-      a = randInt(12, 28);
-      b = randInt(11, 19);
-    }
+    if (diff === 'easy') { a = randInt(2, 9); b = randInt(2, 9); }
+    else if (diff === 'mid') { a = randInt(12, 24); b = randInt(3, 8); }
+    else { a = randInt(12, 28); b = randInt(11, 19); }
     ans = a * b;
   } else if (op === '/') {
-    if (diff === 'easy') {
-      // かんたん：九九の逆（答え2〜9 ÷ 2〜9）
-      ans = randInt(2, 9);
-      b = randInt(2, 9);
-      a = ans * b;
-    } else if (diff === 'mid') {
-      // ふつう：2桁÷1桁で答えが2桁（答え11〜19 ÷ 3〜8）
-      ans = randInt(11, 19);
-      b = randInt(3, 8);
-      a = ans * b;
-    } else {
-      // むずかしい：3桁÷2桁（答え12〜24 ÷ 11〜16）
-      ans = randInt(12, 24);
-      b = randInt(11, 16);
-      a = ans * b;
-    }
+    if (diff === 'easy') { ans = randInt(2, 9); b = randInt(2, 9); a = ans * b; }
+    else if (diff === 'mid') { ans = randInt(11, 19); b = randInt(3, 8); a = ans * b; }
+    else { ans = randInt(12, 24); b = randInt(11, 16); a = ans * b; }
   }
 
   calcState.currentQuestion = { a, b, ans };
