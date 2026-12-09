@@ -258,81 +258,20 @@ function promptRenamePet() {
   updateHomeCalendarAndPet();
 }
 
-/* ハムスター画面のレイアウト最適化：
-   1. 名前バーをコンパクトに上部に固定
-   2. 「指で撫でると喜ぶよ」を「赤ちゃんハム」の横に移動
-   3. 状態テキストの高さを固定してタッチ時の上下ガタつきを防止
-   4. 3Dハムスターのお部屋を大きく広げて下の余白を活用 */
+/* ハムスター画面のレイアウト調整：
+   1. 「お散歩中」などの状態文字の代わりに、ハムスターの名前＋「✏️ 名前をつける」を配置
+   2. 「指で撫でると喜ぶよ」は「赤ちゃんハム」の横に配置
+   3. ハムスターのお部屋を大きく確保し、下の余白を埋める */
 function adjustPetScreenLayout() {
   const petScreen = document.getElementById('screen-pet');
   const petViewport = document.getElementById('pet-character-body');
-  if (!petScreen || !petViewport || !petViewport.parentElement) return;
+  if (!petScreen || !petViewport) return;
 
-  // 1. 名前バー（コンパクト＆見やすいデザイン）
-  let bar = document.getElementById('pet-name-top-bar');
-  if (!bar) {
-    bar = document.createElement('div');
-    bar.id = 'pet-name-top-bar';
-    bar.style.cssText = [
-      'display:flex',
-      'align-items:center',
-      'justify-content:space-between',
-      'gap:8px',
-      'background:#fff9db',
-      'border:2px solid #fcc419',
-      'border-radius:12px',
-      'padding:5px 12px',
-      'margin:0 auto 6px auto',
-      'width:100%',
-      'box-sizing:border-box',
-      'box-shadow:0 2px 4px rgba(0,0,0,0.05)'
-    ].join(';');
+  // 以前の上部別バーが残っていれば削除
+  const oldTopBar = document.getElementById('pet-name-top-bar');
+  if (oldTopBar) oldTopBar.remove();
 
-    const leftBox = document.createElement('div');
-    leftBox.style.cssText = 'display:flex; align-items:center; gap:5px; flex-wrap:wrap;';
-
-    const labelTag = document.createElement('span');
-    labelTag.textContent = '🐹 おなまえ：';
-    labelTag.style.cssText = 'font-size:0.88rem; font-weight:700; color:#7c4d00;';
-
-    const nameText = document.createElement('strong');
-    nameText.id = 'pet-custom-name-text';
-    nameText.style.cssText = 'font-size:1.15rem; font-weight:900; color:#2b2b2b;';
-    nameText.textContent = getMyPetName();
-
-    leftBox.appendChild(labelTag);
-    leftBox.appendChild(nameText);
-
-    const renameBtn = document.createElement('button');
-    renameBtn.type = 'button';
-    renameBtn.id = 'pet-rename-action-btn';
-    renameBtn.textContent = '✏️ 名前をつける';
-    renameBtn.style.cssText = [
-      'background:#ff922b',
-      'color:#ffffff',
-      'border:none',
-      'border-radius:9px',
-      'padding:6px 12px',
-      'font-size:0.9rem',
-      'font-weight:800',
-      'cursor:pointer',
-      'white-space:nowrap',
-      'box-shadow:0 2px 4px rgba(217,72,15,0.22)'
-    ].join(';');
-    renameBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      promptRenamePet();
-    });
-
-    bar.appendChild(leftBox);
-    bar.appendChild(renameBtn);
-    petViewport.parentElement.insertBefore(bar, petViewport);
-  }
-
-  const nameTextEl = document.getElementById('pet-custom-name-text');
-  if (nameTextEl) nameTextEl.textContent = getMyPetName();
-
-  // 2. 「指で撫でると喜ぶよ」の案内文を探して「赤ちゃんハム」の横に配置
+  // 1. 「指で撫でると喜ぶよ」を「赤ちゃんハム」の横に配置
   if (!petScreen.dataset.hintMoved) {
     const allNodes = Array.from(petScreen.querySelectorAll('p, div, span, small'));
     const hintEl = allNodes.find(el =>
@@ -360,28 +299,78 @@ function adjustPetScreenLayout() {
       hintEl.style.fontWeight = '700';
       hintEl.style.color = '#d9480f';
       hintEl.style.background = '#fff4e6';
-      hintEl.style.padding = '2px 8px';
+      hintEl.style.padding = '3px 10px';
       hintEl.style.borderRadius = '999px';
       stageRow.appendChild(hintEl);
       petScreen.dataset.hintMoved = 'true';
     }
   }
 
-  // 3. 状態バッジの高さを固定し、タッチ時の上下ガタつき（レイアウトずれ）を防止
-  const stateBadge = document.getElementById('pet-action-state');
-  if (stateBadge) {
-    stateBadge.style.minHeight = '26px';
-    stateBadge.style.lineHeight = '26px';
-    stateBadge.style.whiteSpace = 'nowrap';
-    stateBadge.style.overflow = 'hidden';
-    stateBadge.style.textOverflow = 'ellipsis';
+  // 2. 「お散歩中」などの文字が表示されていた場所（#pet-action-state）を名前表示欄に置き換え
+  let nameSlot = document.getElementById('pet-action-state');
+  if (!nameSlot && petViewport.parentElement) {
+    nameSlot = document.createElement('div');
+    nameSlot.id = 'pet-action-state';
+    petViewport.parentElement.insertBefore(nameSlot, petViewport);
   }
 
-  // 4. ハムスターの動くエリアを大きめに確保（下の余白を埋める）
+  if (nameSlot) {
+    nameSlot.style.cssText = [
+      'display:flex',
+      'align-items:center',
+      'justify-content:center',
+      'gap:10px',
+      'min-height:38px',
+      'padding:4px 12px',
+      'margin:4px auto 6px auto',
+      'background:#fff9db',
+      'border:2px solid #fcc419',
+      'border-radius:999px',
+      'width:fit-content',
+      'max-width:95%',
+      'box-sizing:border-box'
+    ].join(';');
+
+    if (!document.getElementById('pet-custom-name-text')) {
+      nameSlot.innerHTML = '';
+      const nameLabel = document.createElement('span');
+      nameLabel.id = 'pet-custom-name-text';
+      nameLabel.style.cssText = 'font-size:1.15rem; font-weight:900; color:#5c3c00; letter-spacing:0.03em;';
+
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.id = 'pet-rename-action-btn';
+      renameBtn.textContent = '✏️ 名前をつける';
+      renameBtn.style.cssText = [
+        'background:#ff922b',
+        'color:#ffffff',
+        'border:none',
+        'border-radius:999px',
+        'padding:4px 12px',
+        'font-size:0.86rem',
+        'font-weight:800',
+        'cursor:pointer',
+        'white-space:nowrap',
+        'box-shadow:0 1px 3px rgba(217,72,15,0.25)'
+      ].join(';');
+      renameBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        promptRenamePet();
+      });
+
+      nameSlot.appendChild(nameLabel);
+      nameSlot.appendChild(renameBtn);
+    }
+
+    const nameTextEl = document.getElementById('pet-custom-name-text');
+    if (nameTextEl) nameTextEl.textContent = `🐹 ${getMyPetName()}`;
+  }
+
+  // 3. ハムスターの動くエリアを大きくして下の余白を活用
   petViewport.style.width = '100%';
-  petViewport.style.minHeight = '300px';
-  petViewport.style.height = '40vh';
-  petViewport.style.maxHeight = '380px';
+  petViewport.style.minHeight = '310px';
+  petViewport.style.height = '42vh';
+  petViewport.style.maxHeight = '400px';
   petViewport.style.touchAction = 'manipulation';
 }
 
@@ -879,8 +868,9 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(getCurrentSeasonInfo().lightColor);
 
-      const camera = new THREE.PerspectiveCamera(isFullRoom ? 37 : 31, width / height, 0.1, 50);
-      if (isFullRoom) { camera.position.set(0.05, 2.35, 4.10); camera.lookAt(0, 0.65, -0.15); }
+      // カメラをもう少し後ろに引いて、ハムスターとお部屋全体にゆとりを持たせる
+      const camera = new THREE.PerspectiveCamera(isFullRoom ? 39 : 31, width / height, 0.1, 50);
+      if (isFullRoom) { camera.position.set(0.05, 2.75, 5.15); camera.lookAt(0, 0.72, -0.25); }
       else { camera.position.set(0, 1.18, 2.48); camera.lookAt(0, 0.68, 0.12); }
 
       const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -899,11 +889,11 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
       const roomData = buildWoodenRoomScene(scene, isFullRoom);
       const hamster = buildCuteChinchilla3D(createChinchillaFurMaps());
       scene.add(hamster.root);
-      hamster.root.position.set(isFullRoom ? -0.15 : 0, 0, isFullRoom ? 0.55 : 0.15);
+      hamster.root.position.set(isFullRoom ? -0.15 : 0, 0, isFullRoom ? 0.35 : 0.15);
 
       inst = {
         container, scene, camera, renderer, hamster, roomData, isFullRoom, mood, level,
-        aiState: 'walk', aiTimer: 4.5, targetPos: new THREE.Vector3(0.25, 0, 0.65),
+        aiState: 'walk', aiTimer: 4.5, targetPos: new THREE.Vector3(0.25, 0, 0.55),
         pettedTimer: 0, eatTimer: 0, lastLoveUpAt: 0, lastTime: performance.now()
       };
 
@@ -912,9 +902,6 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
           if (e && e.cancelable) e.preventDefault();
           inst.aiState = 'petted';
           inst.pettedTimer = 3.2;
-
-          const stateBadge = document.getElementById('pet-action-state');
-          if (stateBadge) stateBadge.textContent = `💕 ${getMyPetName()}がなでられてウットリ中`;
 
           // なつき度はゆっくり上昇（15秒に1回、+1ずつ）
           const nowMs = Date.now();
@@ -956,8 +943,6 @@ function initOrUpdate3DHamsterViewport(containerId, options = {}) {
 
 function updateHamster3DAnimation(inst, t, dt) {
   const h = inst.hamster;
-  const stateBadge = document.getElementById('pet-action-state');
-  const petName = getMyPetName();
 
   h.earL.rotation.z = 0.38 + Math.sin(t * 3.2) * 0.06;
   h.earR.rotation.z = -0.38 - Math.sin(t * 3.2) * 0.06;
@@ -987,7 +972,6 @@ function updateHamster3DAnimation(inst, t, dt) {
 
   if (inst.eatTimer > 0) {
     inst.eatTimer -= dt;
-    if (stateBadge) stateBadge.textContent = `🌻 ${petName}がもぐもぐおやつタイム中！`;
     h.foodProp.visible = true;
     h.blushMat.opacity = 0.55;
     h.cheekL.scale.set(1.36, 1.06, 1.12);
@@ -1011,7 +995,7 @@ function updateHamster3DAnimation(inst, t, dt) {
     const states = ['walk', 'wheel', 'look'];
     inst.aiState = states[Math.floor(Math.random() * states.length)];
     inst.aiTimer = inst.aiState === 'wheel' ? 7.0 : 4.5;
-    inst.targetPos.set((Math.random() - 0.5) * 2.2, 0, 0.25 + Math.random() * 1.15);
+    inst.targetPos.set((Math.random() - 0.5) * 2.2, 0, 0.15 + Math.random() * 1.1);
   }
 
   if (inst.aiState === 'wheel' && inst.roomData.wheelGroup) {
@@ -1019,18 +1003,15 @@ function updateHamster3DAnimation(inst, t, dt) {
     const dx = (wp.x - 0.05) - h.root.position.x, dz = wp.z - h.root.position.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 0.25) {
-      if (stateBadge) stateBadge.textContent = `🏃 ${petName}が回し車へ向かっています`;
       h.root.position.x += (dx / dist) * dt * 1.3;
       h.root.position.z += (dz / dist) * dt * 1.3;
       h.root.rotation.y = Math.atan2(dx, dz);
     } else {
-      if (stateBadge) stateBadge.textContent = `🎡 ${petName}が回し車で元気にダッシュ中！`;
       h.root.rotation.y = 0;
       inst.roomData.wheelGroup.rotation.x += dt * 4.4;
       h.root.position.y = 0.22 + Math.abs(Math.sin(t * 18)) * 0.05;
     }
   } else {
-    if (stateBadge) stateBadge.textContent = `🐾 ${petName}がお部屋をお散歩中`;
     const dx = inst.targetPos.x - h.root.position.x, dz = inst.targetPos.z - h.root.position.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 0.15) {
@@ -1471,7 +1452,6 @@ function initPetSystem() {
       const cost = parseInt(card.getAttribute('data-cost'), 10);
       const expGain = parseInt(card.getAttribute('data-exp'), 10);
       const rawLove = parseInt(card.getAttribute('data-love') || '4', 10);
-      // なつき度はゆっくり上がるように抑えめに設定（+1〜2）
       const slowLoveGain = Math.max(1, Math.min(2, Math.floor(rawLove / 3)));
       const foodName = card.getAttribute('data-food');
 
